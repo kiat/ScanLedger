@@ -6,6 +6,7 @@ import android.media.AudioManager
 import android.media.ToneGenerator
 import android.text.InputType
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -37,6 +38,8 @@ class MainActivity : AppCompatActivity() {
         BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
     )
     private val recent = ArrayDeque<String>()
+    private var lastDuplicateToneAt = 0L
+    private var duplicateSound = false
 
     private val permission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -71,6 +74,7 @@ class MainActivity : AppCompatActivity() {
         store = ScanStore(java.io.File(getExternalFilesDir(null), "scans.csv"))
         val prefs = getSharedPreferences("settings", MODE_PRIVATE)
         store.windowMs = (prefs.getFloat("window_hours", 4f) * 3_600_000L).toLong()
+        duplicateSound = prefs.getBoolean("duplicate_sound", false)
         // Hidden: long-press the status line to open settings / reset.
         status.setOnLongClickListener { showSettings(prefs); true }
         findViewById<Button>(R.id.share).setOnClickListener { saveCsv(false) }
@@ -121,6 +125,12 @@ class MainActivity : AppCompatActivity() {
         val line = store.record(id)
         if (line == null) {
             status.text = "Already scanned (within window): $id"
+            // Distinct double-tone for duplicates; throttled since the camera re-detects every frame.
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (duplicateSound && now - lastDuplicateToneAt > 1500) {
+                lastDuplicateToneAt = now
+                tone.startTone(ToneGenerator.TONE_SUP_ERROR, 300)
+            }
             return
         }
         tone.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
@@ -136,6 +146,10 @@ class MainActivity : AppCompatActivity() {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
             setText((store.windowMs / 3_600_000.0).toString().removeSuffix(".0"))
         }
+        val dupSound = CheckBox(this).apply {
+            text = "Play sound for duplicate scans"
+            isChecked = duplicateSound
+        }
         val reset = Button(this).apply {
             text = "Reset (clear scans & timers)"
             setOnClickListener { confirmReset() }
@@ -143,12 +157,14 @@ class MainActivity : AppCompatActivity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(48, 24, 48, 0)
-            addView(hours); addView(reset)
+            addView(hours); addView(dupSound); addView(reset)
         }
         AlertDialog.Builder(this)
             .setTitle("Duplicate window (hours)")
             .setView(box)
             .setPositiveButton("Apply") { _, _ ->
+                duplicateSound = dupSound.isChecked
+                prefs.edit().putBoolean("duplicate_sound", duplicateSound).apply()
                 val h = hours.text.toString().toFloatOrNull()
                 if (h == null || h <= 0f) {
                     Toast.makeText(this, "Enter a number greater than 0", Toast.LENGTH_SHORT).show()
