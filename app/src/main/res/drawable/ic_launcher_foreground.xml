@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- three finder squares (QR-style), kept inside the 66dp safe zone -->
+    <path android:fillColor="#FFFFFF" android:pathData="M30,30h20v20h-20z M34,34v12h12v-12z" android:fillType="evenOdd"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M58,30h20v20h-20z M62,34v12h12v-12z" android:fillType="evenOdd"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M30,58h20v20h-20z M34,62v12h12v-12z" android:fillType="evenOdd"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M38,38h4v4h-4z M66,38h4v4h-4z M38,66h4v4h-4z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M58,58h8v8h-8z M70,58h8v4h-8z M70,70h8v8h-8z M58,70h8v8h-8z"/>
+</vector>
