@@ -1,27 +1,50 @@
 # ScanLedger
 
-An Android app that scans QR codes with the phone camera, logs each one to a CSV file with a timestamp, and ignores repeat scans within a configurable time window.
+An Android app that scans QR codes with the phone camera, reads student details from each code, exports a gradebook-style CSV (one row per student), and ignores repeat scans within a configurable time window.
 
 ## Features
 
 - **Continuous QR scanning** using CameraX and Google ML Kit (QR codes only).
 - **Beep** on every newly recorded scan.
-- **CSV log** with one row per scan: `timestamp,id`.
+- **QR content**: each code holds the text `Student,ID,SIS User ID`. It is split on commas (a name containing commas is kept intact).
+- **CSV export** with one row per student (rescans are never exported twice). Columns are configurable in the hidden options: `Student` (always first), `ID`, `SIS User ID`, then optionally `SIS Login ID`, `Section`, an assignment column and `Timestamp`.
 - **Duplicate suppression**: an ID already logged within the duplicate window (default **4 hours**) is not added again. The screen shows "Already scanned" and no beep plays. The check is based on the CSV contents, so it survives app restarts.
 - **Configurable duplicate window** (hours, decimals allowed), saved across restarts.
 - **Export with a file name of your choice**: the Export button opens Android's save dialog to pick the file name and location.
 - **Save prompt on quit**: pressing Back with unexported scans asks whether to save first.
 - **Hidden reset**: clears all scans and duplicate timers, tucked away so it can't be hit by accident.
 
-Example output:
+### Export columns
+
+Column order, left to right:
+
+| Column | When it appears | Value |
+|--------|-----------------|-------|
+| `Student` | always (first) | name from the QR code |
+| `ID` | always | ID from the QR code |
+| `SIS User ID` | always | SIS User ID from the QR code |
+| `SIS Login ID` | option on (default) | copy of `SIS User ID` |
+| `Section` | a section is entered | the same section on every row |
+| *Assignment name* | an assignment name is entered | the points value on every row |
+| `Timestamp` | option on (default off) | time of the student's first scan |
+
+Default export (SIS Login ID on, everything else off):
 
 ```
-timestamp,id
-2026-12-11 17:30:05,ABC123
-2026-12-11 17:31:42,"value, with comma"
+Student,ID,SIS User ID,SIS Login ID
+Alice Johnson,1234567,aj23876,aj23876
+Bob Smith,2345678,bs41230,bs41230
 ```
 
-Timestamps use the phone's local time (`yyyy-MM-dd HH:mm:ss`). IDs containing commas, quotes or newlines are quoted per standard CSV rules.
+With Section `001`, assignment `Attendance Jan 11`, points `1` and timestamp on:
+
+```
+Student,ID,SIS User ID,SIS Login ID,Section,Attendance Jan 11,Timestamp
+Alice Johnson,1234567,aj23876,aj23876,001,1,2026-12-11 17:30:05
+Bob Smith,2345678,bs41230,bs41230,001,1,2026-12-11 17:31:42
+```
+
+The internal working log (`scans.csv`) has an extra leading `timestamp` column (phone local time, `yyyy-MM-dd HH:mm:ss`) used for duplicate detection. Fields containing commas, quotes or newlines are quoted per standard CSV rules.
 
 ## Using the app
 
@@ -38,9 +61,14 @@ Timestamps use the phone's local time (`yyyy-MM-dd HH:mm:ss`). IDs containing co
 
 ### Hidden settings and reset
 
-**Long-press the status line** (the bold text under the camera preview) to open the settings dialog:
+**Long-press the status line** (the bold text under the camera preview) to open the "Hidden options" dialog, then tap **Apply**. Settings are saved across restarts and are read at export time, so they affect the next export, including scans already made.
 
-- **Duplicate window (hours)**: enter a number greater than 0 (e.g. `8`, `0.5`) and tap **Apply**. Default is 4. It applies immediately to all scans, including ones already in the file.
+- **Section**: a class section number. If filled in, exports gain a `Section` column with this value on every row. Blank = no column.
+- **Assignment name** and **Points**: e.g. `Attendance Jan 11` and `1`. Exports gain a column headed by the assignment name with the points value on every student row. Blank name = no column (points are ignored); name with blank points = empty cells.
+- **Add "SIS Login ID" column** (on by default): adds a `SIS Login ID` column that copies `SIS User ID`.
+- **Include timestamp column in export** (off by default): adds a last `Timestamp` column with each student's first scan time.
+- **Time limit (hours) before a duplicate scan is accepted again** (boxed field): enter a number greater than 0 (e.g. `8`, `0.5`). Default is 4. It applies immediately to all scans, including ones already in the file. Scans repeated within this limit are ignored.
+- **Play sound for duplicate scans** (off by default): plays a double tone when a duplicate is scanned.
 - **Reset (clear scans & timers)**: after a confirmation, deletes all recorded scans (leaving only the CSV header), clears the on-screen list and restarts every duplicate timer. **Export first if you need the data.**
 
 ## Where the working CSV is stored
@@ -116,7 +144,7 @@ Use a physical phone (emulator cameras are poor for QR codes).
 
 ## Configuration
 
-- Duplicate window: set at runtime via the hidden settings dialog (default is `ScanStore.DEFAULT_WINDOW_MS`, 4 hours).
+- Export columns and duplicate window: set at runtime via the hidden options dialog (default is `ScanStore.DEFAULT_WINDOW_MS`, 4 hours).
 - Beep sound/duration: the `tone.startTone(...)` call in `MainActivity.handleCode`.
 
 ## Tech

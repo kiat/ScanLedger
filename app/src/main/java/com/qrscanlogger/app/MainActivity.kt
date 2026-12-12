@@ -55,7 +55,9 @@ class MainActivity : AppCompatActivity() {
             if (uri == null) { quitAfterSave = false; return@registerForActivityResult }
             try {
                 contentResolver.openOutputStream(uri, "wt")!!.use { out ->
-                    store.file.inputStream().use { it.copyTo(out) }
+                    val p = getSharedPreferences("settings", MODE_PRIVATE)
+                    store.exportTo(out, p.getString("section", "") ?: "", p.getBoolean("login_id", true), p.getBoolean("export_timestamp", false),
+                        p.getString("assignment", "") ?: "", p.getString("points", "") ?: "")
                 }
                 unsaved = false
                 Toast.makeText(this, "Saved CSV", Toast.LENGTH_SHORT).show()
@@ -122,6 +124,10 @@ class MainActivity : AppCompatActivity() {
 
     // Called on the main thread (ML Kit success listener).
     private fun handleCode(id: String) {
+        if (!store.isValid(id)) {
+            status.text = "Invalid QR (need: Student,ID,SIS User ID)"
+            return
+        }
         val line = store.record(id)
         if (line == null) {
             status.text = "Already scanned (within window): $id"
@@ -142,9 +148,34 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showSettings(prefs: android.content.SharedPreferences) {
+        val section = EditText(this).apply {
+            hint = "Section (blank = no Section column)"
+            setText(prefs.getString("section", ""))
+        }
+        val loginId = CheckBox(this).apply {
+            text = "Add \"SIS Login ID\" column (copy of SIS User ID)"
+            isChecked = prefs.getBoolean("login_id", true)
+        }
+        val assignment = EditText(this).apply {
+            hint = "Assignment name, e.g. Attendance Jan 11 (blank = no column)"
+            setText(prefs.getString("assignment", ""))
+        }
+        val points = EditText(this).apply {
+            hint = "Points for this assignment, e.g. 1"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(prefs.getString("points", ""))
+        }
+        val stamp = CheckBox(this).apply {
+            text = "Include timestamp column in export"
+            isChecked = prefs.getBoolean("export_timestamp", false)
+        }
         val hours = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
             setText((store.windowMs / 3_600_000.0).toString().removeSuffix(".0"))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setStroke(3, android.graphics.Color.GRAY); cornerRadius = 12f
+            }
+            setPadding(24, 20, 24, 20)
         }
         val dupSound = CheckBox(this).apply {
             text = "Play sound for duplicate scans"
@@ -157,12 +188,24 @@ class MainActivity : AppCompatActivity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(48, 24, 48, 0)
+            addView(section); addView(assignment); addView(points); addView(loginId); addView(stamp)
+            addView(TextView(context).apply {
+                text = "Time limit (hours) before a duplicate scan is accepted again"
+                textSize = 14f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setPadding(0, 32, 0, 8)
+            })
             addView(hours); addView(dupSound); addView(reset)
         }
         AlertDialog.Builder(this)
-            .setTitle("Duplicate window (hours)")
+            .setTitle("Hidden options")
             .setView(box)
             .setPositiveButton("Apply") { _, _ ->
+                prefs.edit().putString("section", section.text.toString().trim())
+                    .putBoolean("login_id", loginId.isChecked)
+                    .putBoolean("export_timestamp", stamp.isChecked)
+                    .putString("assignment", assignment.text.toString().trim())
+                    .putString("points", points.text.toString().trim()).apply()
                 duplicateSound = dupSound.isChecked
                 prefs.edit().putBoolean("duplicate_sound", duplicateSound).apply()
                 val h = hours.text.toString().toFloatOrNull()
