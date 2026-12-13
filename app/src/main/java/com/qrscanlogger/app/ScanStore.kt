@@ -115,6 +115,19 @@ class ScanStore(val file: File, @Volatile var windowMs: Long = DEFAULT_WINDOW_MS
         return line
     }
 
+    /** Unique students as (name, SIS User ID), first scan kept, valid rows only. */
+    @Synchronized
+    fun students(): List<Pair<String, String>> {
+        val seen = HashSet<String>()
+        val out = ArrayList<Pair<String, String>>()
+        file.readLines().drop(1).forEach { line ->
+            val f = parseFields(line)
+            if (f.size < 4 || f[2].isBlank() || !f[2].all { it in '0'..'9' } || f[3].isBlank()) return@forEach
+            if (seen.add(f[2])) out.add(f[1] to f[3])
+        }
+        return out
+    }
+
     /** Number of rows in the working log (used to skip autosaves when nothing changed). */
     @Synchronized
     fun scanCount(): Int = file.readLines().size - 1

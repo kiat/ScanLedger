@@ -134,6 +134,7 @@ class MainActivity : AppCompatActivity() {
         // Settings: gear button at the top right.
         findViewById<android.view.View>(R.id.settings).setOnClickListener { showSettings(prefs) }
         findViewById<Button>(R.id.share).setOnClickListener { saveCsv(false) }
+        findViewById<Button>(R.id.canvas).setOnClickListener { uploadToCanvas(prefs) }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (!unsaved) { finish(); return }
@@ -237,6 +238,19 @@ class MainActivity : AppCompatActivity() {
             inputType = InputType.TYPE_CLASS_NUMBER
             setText((autosaveDelayMs / 1000).toString()); boxed(this)
         }
+        val canvasUrl = EditText(this).apply {
+            hint = "e.g. https://school.instructure.com"; inputType = InputType.TYPE_TEXT_VARIATION_URI
+            setText(prefs.getString("canvas_url", "")); boxed(this)
+        }
+        val canvasCourse = EditText(this).apply {
+            hint = "e.g. 1234567"; inputType = InputType.TYPE_CLASS_NUMBER
+            setText(prefs.getString("canvas_course", "")); boxed(this)
+        }
+        val canvasToken = EditText(this).apply {
+            hint = "Paste your access token"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setText(prefs.getString("canvas_token", "")); boxed(this)
+        }
         val reset = Button(this).apply {
             text = "Reset (clear scans & timers)"
             setOnClickListener { confirmReset() }
@@ -275,6 +289,13 @@ class MainActivity : AppCompatActivity() {
             addView(heading("Autosave"))
             addView(title("Autosave after no activity (seconds)", "Saves a backup CSV to Downloads/ScanLedger this many seconds after the last scan. 0 = only when the app is closed. The app also autosaves whenever it leaves the screen."))
             addView(autosaveSecs)
+            addView(heading("Canvas upload"))
+            addView(title("Canvas URL", "Your school's Canvas address. Used by the Upload to Canvas button."))
+            addView(canvasUrl)
+            addView(title("Course ID", "The number in your course URL: .../courses/<this number>."))
+            addView(canvasCourse)
+            addView(title("Access token", "Canvas: Account > Settings > New Access Token. Stored only on this phone; anyone with it can edit your grades. The assignment name and points above are used for the upload."))
+            addView(canvasToken)
             addView(heading("Data"))
             addView(title("Reset", "Deletes all scans and restarts duplicate timers. Export first if you need the data."))
             addView(reset)
@@ -288,6 +309,9 @@ class MainActivity : AppCompatActivity() {
                     .putBoolean("export_timestamp", stamp.isChecked)
                     .putString("assignment", assignment.text.toString().trim())
                     .putString("points", points.text.toString().trim()).apply()
+                prefs.edit().putString("canvas_url", canvasUrl.text.toString().trim())
+                    .putString("canvas_course", canvasCourse.text.toString().trim())
+                    .putString("canvas_token", canvasToken.text.toString().trim()).apply()
                 duplicateSound = dupSound.isChecked
                 val secs = autosaveSecs.text.toString().toLongOrNull()?.coerceAtLeast(0) ?: 30L
                 autosaveDelayMs = secs * 1000
@@ -305,6 +329,54 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton("Cancel", null)
             .show()
+    }
+
+    private fun uploadToCanvas(prefs: android.content.SharedPreferences) {
+        val url = prefs.getString("canvas_url", "")!!.trim()
+        val course = prefs.getString("canvas_course", "")!!.trim()
+        val token = prefs.getString("canvas_token", "")!!.trim()
+        val name = prefs.getString("assignment", "")!!.trim()
+        val points = prefs.getString("points", "")!!.trim()
+        val missing = listOfNotNull(
+            "Canvas URL".takeIf { url.isEmpty() }, "Course ID".takeIf { course.isEmpty() },
+            "Access token".takeIf { token.isEmpty() }, "Assignment name".takeIf { name.isEmpty() },
+            "Assignment points".takeIf { points.toDoubleOrNull() == null }
+        )
+        if (missing.isNotEmpty()) {
+            AlertDialog.Builder(this).setTitle("Canvas settings needed")
+                .setMessage("Open Settings (gear icon) and fill in: ${missing.joinToString(", ")}.")
+                .setPositiveButton("OK", null).show()
+            return
+        }
+        val students = store.students()
+        if (students.isEmpty()) { Toast.makeText(this, "No scans to upload", Toast.LENGTH_SHORT).show(); return }
+        AlertDialog.Builder(this).setTitle("Upload to Canvas?")
+            .setMessage("Post $points point(s) for \"$name\" to ${students.size} student(s) in course $course. " +
+                "The assignment is created if it doesn't exist; existing grades for these students are overwritten.")
+            .setPositiveButton("Upload") { _, _ ->
+                val button = findViewById<Button>(R.id.canvas)
+                button.isEnabled = false
+                status.text = "Uploading to Canvas..."
+                Thread {
+                    val message = try {
+                        val res = CanvasClient(url, course, token).upload(name, points, students) { done, total ->
+                            runOnUiThread { status.text = "Uploading to Canvas: $done/$total" }
+                        }
+                        "${res.graded} of ${students.size} graded on \"$name\"" +
+                            (if (res.created) " (assignment created)" else "") +
+                            (if (res.failed.isNotEmpty()) "\n\nFailed:\n" + res.failed.joinToString("\n") else "")
+                    } catch (e: Exception) {
+                        "Upload failed: ${e.message}"
+                    }
+                    runOnUiThread {
+                        button.isEnabled = true
+                        status.text = message.lineSequence().first()
+                        AlertDialog.Builder(this).setTitle("Canvas upload").setMessage(message)
+                            .setPositiveButton("OK", null).show()
+                    }
+                }.start()
+            }
+            .setNegativeButton("Cancel", null).show()
     }
 
     private fun confirmReset() {

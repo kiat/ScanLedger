@@ -57,9 +57,23 @@
             android:fontFamily="monospace" />
     </ScrollView>
 
-    <Button
-        android:id="@+id/share"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Export CSV (choose file name)" />
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/share"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Export CSV" />
+
+        <Button
+            android:id="@+id/canvas"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Upload to Canvas" />
+    </LinearLayout>
 </LinearLayout>

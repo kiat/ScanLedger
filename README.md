@@ -11,6 +11,7 @@ An Android app that scans QR codes with the phone camera, reads student details 
 - **Duplicate suppression**: an ID already logged within the duplicate window (default **4 hours**) is not added again; students are identified by their `ID`. The screen shows "Already scanned" and no beep plays. The check is based on the log contents, so it survives app restarts.
 - **Configurable duplicate window** (hours, decimals allowed), saved across restarts.
 - **Export with a file name of your choice**: the Export button opens Android's save dialog to pick the file name and location.
+- **Upload to Canvas**: the **Upload to Canvas** button posts the assignment grade for every scanned student straight to your Canvas course through the Canvas REST API (CSV export still works as before). See below.
 - **Autosave**: a backup CSV (same columns as the export) is written automatically after the idle time set in Settings (default 30 seconds) and whenever the app leaves the screen (closed, backgrounded or screen off). It goes to `Downloads/ScanLedger/ScanLedger_autosave_<yyyyMMdd>.csv` on Android 10+ (no permission needed), or `Android/data/com.qrscanlogger.app/files/autosave/` on older versions. One file per day is overwritten, never duplicated. Autosave doesn't replace Export: the quit prompt still appears for scans you haven't exported. Scans themselves are saved to the working log immediately.
 - **Save prompt on quit**: pressing Back with unexported scans asks whether to save first.
 - **Settings** (gear icon, top right): section, assignment and points, SIS Login ID, timestamp, duplicate time limit, duplicate sound and reset.
@@ -53,7 +54,7 @@ The internal working log (`scans.csv`) has an extra leading `timestamp` column (
 1. Open **ScanLedger** and grant the camera permission.
 2. Point the camera at a QR code. A beep and "Saved: <code text>" confirm it was logged; an invalid code shows "Invalid QR" instead. The latest 50 scans are listed on screen.
 3. Scanning the same code again within the duplicate window shows "Already scanned" and does nothing.
-4. Tap **Export CSV (choose file name)**. Enter a file name and location in the system dialog (default `scans_<date>_<time>.csv`).
+4. Tap **Export CSV**. Enter a file name and location in the system dialog (default `scans_<date>_<time>.csv`).
 5. Press **Back** to quit. If there are scans you haven't exported since the last export, you are asked:
    - **Save**: choose a file name, save, then quit.
    - **Quit without saving**: quit immediately.
@@ -81,6 +82,9 @@ The dialog is grouped into sections, and every setting has a bold title with a o
 **Autosave**
 - **Autosave after no activity (seconds)** (default `30`): saves a backup CSV this many seconds after the last scan. `0` = no idle autosave; the app still autosaves whenever it leaves the screen.
 
+**Canvas upload**
+- **Canvas URL**, **Course ID** and **Access token**: see "Upload to Canvas" below. The assignment name and points from the export settings are reused.
+
 **Data**
 - **Reset**: after a confirmation, deletes all recorded scans (leaving only the CSV header), clears the on-screen list and restarts every duplicate timer. **Export first if you need the data.**
 
@@ -93,6 +97,24 @@ The app keeps its working log in its private external storage:
 ```
 
 No storage permission is needed. This folder is deleted when the app is uninstalled, so use Export to keep a copy. The exported file is a copy; the working log keeps growing until you use Reset.
+
+## Upload to Canvas
+
+Besides the CSV export, the app can send attendance straight to the Canvas gradebook.
+
+**One-time setup** (gear icon → Settings):
+1. **Canvas URL**: your school's Canvas address, e.g. `https://school.instructure.com`.
+2. **Course ID**: the number in your course URL (`.../courses/1234567`).
+3. **Access token**: in Canvas go to Account → Settings → *New Access Token*, and paste it. Some institutions disable personal tokens; ask your Canvas admin if the option is missing.
+4. Fill in **Assignment name** (e.g. `Attendance Jan 11`) and **Assignment points** (e.g. `1`).
+
+**Upload**: scan students, then tap **Upload to Canvas** and confirm.
+- The app looks for an assignment with that exact name in the course (case-insensitive). If none exists it creates one (points possible = your points, published, no submission type).
+- Each unique scanned student is graded with the points value, identified by their **SIS User ID** (`sis_user_id:<value>`). Existing grades for those students on that assignment are overwritten.
+- A summary shows how many were graded and lists any students Canvas could not find or update (e.g. SIS User ID not in the course). Students who weren't scanned are not touched, so absent students get no grade rather than 0.
+- Needs an internet connection. A different assignment name each class day creates a separate attendance assignment.
+
+**Security**: the token is stored unencrypted in the app's private storage and anyone holding it can change grades in your Canvas account. App backup is turned off so the token isn't copied to cloud backups. Use a token with a short expiry, and delete it in Canvas if the phone is lost.
 
 ## Autosave
 
@@ -110,7 +132,8 @@ The working log above is updated on every scan, so scans survive the app closing
 |------|---------|
 | `app/src/main/java/com/qrscanlogger/app/MainActivity.kt` | Camera preview, QR detection, beep, UI, export, quit prompt, autosave, Settings dialog and reset |
 | `app/src/main/java/com/qrscanlogger/app/ScanStore.kt` | QR validation, CSV reading/writing, duplicate window rule, export columns, reset |
-| `app/src/main/res/layout/activity_main.xml` | Screen layout (header with settings gear, camera preview, scan list, export button) |
+| `app/src/main/java/com/qrscanlogger/app/CanvasClient.kt` | Canvas REST API calls (find/create assignment, post grades) |
+| `app/src/main/res/layout/activity_main.xml` | Screen layout (header with settings gear, camera preview, scan list, export and Canvas buttons) |
 | `app/src/main/AndroidManifest.xml` | Camera permission and activity |
 
 The Kotlin package and application ID remain `com.qrscanlogger.app` (changing the ID would make Android treat it as a different app).
