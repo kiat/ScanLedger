@@ -115,6 +115,10 @@ class ScanStore(val file: File, @Volatile var windowMs: Long = DEFAULT_WINDOW_MS
         return line
     }
 
+    /** Number of rows in the working log (used to skip autosaves when nothing changed). */
+    @Synchronized
+    fun scanCount(): Int = file.readLines().size - 1
+
     /** Clears the CSV (header only) and all duplicate timers. */
     @Synchronized
     fun reset() {

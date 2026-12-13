@@ -11,6 +11,7 @@ An Android app that scans QR codes with the phone camera, reads student details 
 - **Duplicate suppression**: an ID already logged within the duplicate window (default **4 hours**) is not added again; students are identified by their `ID`. The screen shows "Already scanned" and no beep plays. The check is based on the log contents, so it survives app restarts.
 - **Configurable duplicate window** (hours, decimals allowed), saved across restarts.
 - **Export with a file name of your choice**: the Export button opens Android's save dialog to pick the file name and location.
+- **Autosave**: a backup CSV (same columns as the export) is written automatically after the idle time set in Settings (default 30 seconds) and whenever the app leaves the screen (closed, backgrounded or screen off). It goes to `Downloads/ScanLedger/ScanLedger_autosave_<yyyyMMdd>.csv` on Android 10+ (no permission needed), or `Android/data/com.qrscanlogger.app/files/autosave/` on older versions. One file per day is overwritten, never duplicated. Autosave doesn't replace Export: the quit prompt still appears for scans you haven't exported. Scans themselves are saved to the working log immediately.
 - **Save prompt on quit**: pressing Back with unexported scans asks whether to save first.
 - **Settings** (gear icon, top right): section, assignment and points, SIS Login ID, timestamp, duplicate time limit, duplicate sound and reset.
 - **Reset** (in Settings): clears all scans and duplicate timers, behind a confirmation so it can't be hit by accident.
@@ -64,13 +65,24 @@ The internal working log (`scans.csv`) has an extra leading `timestamp` column (
 
 Tap the **gear icon** at the top right of the main screen to open the **Settings** dialog, then tap **Apply**. The Reset button is inside it. Settings are saved across restarts and are read at export time, so they affect the next export, including scans already made.
 
-- **Section**: a class section number. If filled in, exports gain a `Section` column with this value on every row. Blank = no column.
-- **Assignment name** and **Points**: e.g. `Attendance Jan 11` and `1`. Exports gain a column headed by the assignment name with the points value on every student row. Blank name = no column (points are ignored); name with blank points = empty cells.
-- **Add "SIS Login ID" column** (on by default): adds a `SIS Login ID` column that copies `SIS User ID`.
-- **Include timestamp column in export** (off by default): adds a last `Timestamp` column with each student's first scan time.
-- **Time limit (hours) before a duplicate scan is accepted again** (boxed field): enter a number greater than 0 (e.g. `8`, `0.5`). Default is 4. It applies immediately to all scans, including ones already in the file. Scans repeated within this limit are ignored.
-- **Play sound for duplicate scans** (off by default): plays a double tone when a duplicate is scanned.
-- **Reset (clear scans & timers)**: after a confirmation, deletes all recorded scans (leaving only the CSV header), clears the on-screen list and restarts every duplicate timer. **Export first if you need the data.**
+The dialog is grouped into sections, and every setting has a bold title with a one-line explanation:
+
+**Export columns**
+- **Section**: class section number, e.g. `C S329E(55179)`. If filled in, exports gain a `Section` column with this value on every row. Blank = no column.
+- **Assignment name**: e.g. `Attendance Jan 11`. Adds a column headed by this name. Blank = no column (points are ignored).
+- **Assignment points**: e.g. `1`. The value placed in the assignment column for every student. Blank = empty cells.
+- **SIS Login ID** (on by default): adds a `SIS Login ID` column that repeats `SIS User ID`.
+- **Timestamp** (off by default): adds a last `Timestamp` column with each student's first scan time.
+
+**Scanning**
+- **Duplicate time limit (hours)** (boxed field, default 4): a student scanned again within this time is ignored. Decimals allowed (e.g. `0.5`). Applies immediately, including to scans already in the file.
+- **Duplicate sound** (off by default): plays an error tone when an already-scanned code is scanned again.
+
+**Autosave**
+- **Autosave after no activity (seconds)** (default `30`): saves a backup CSV this many seconds after the last scan. `0` = no idle autosave; the app still autosaves whenever it leaves the screen.
+
+**Data**
+- **Reset**: after a confirmation, deletes all recorded scans (leaving only the CSV header), clears the on-screen list and restarts every duplicate timer. **Export first if you need the data.**
 
 ## Where the working CSV is stored
 
@@ -82,11 +94,21 @@ The app keeps its working log in its private external storage:
 
 No storage permission is needed. This folder is deleted when the app is uninstalled, so use Export to keep a copy. The exported file is a copy; the working log keeps growing until you use Reset.
 
+## Autosave
+
+The working log above is updated on every scan, so scans survive the app closing. Autosave additionally writes a ready-to-use export CSV you can find in your files app:
+
+- **When**: after the idle time set in Settings (default 30 seconds) following the last scan, and whenever the app leaves the screen (closed, switched away from, or screen off). It skips saving if nothing changed since the last autosave; changing Settings or using Reset allows a fresh one.
+- **Where**: `Downloads/ScanLedger/ScanLedger_autosave_<yyyyMMdd>.csv` on Android 10+ (no permission needed). On Android 7-9 it is `Android/data/com.qrscanlogger.app/files/autosave/ScanLedger_autosave_<yyyyMMdd>.csv`.
+- **What**: the same columns and one-row-per-student rule as a normal export, using your current Settings.
+- **One file per day**: it is overwritten, not duplicated. Reset does not delete autosave files.
+- **Not an export**: autosave does not clear the "unexported scans" state, so the quit prompt still appears. Use **Export** to save under a file name of your choice.
+
 ## Project layout
 
 | File | Purpose |
 |------|---------|
-| `app/src/main/java/com/qrscanlogger/app/MainActivity.kt` | Camera preview, QR detection, beep, UI, export, quit prompt, Settings dialog and reset |
+| `app/src/main/java/com/qrscanlogger/app/MainActivity.kt` | Camera preview, QR detection, beep, UI, export, quit prompt, autosave, Settings dialog and reset |
 | `app/src/main/java/com/qrscanlogger/app/ScanStore.kt` | QR validation, CSV reading/writing, duplicate window rule, export columns, reset |
 | `app/src/main/res/layout/activity_main.xml` | Screen layout (header with settings gear, camera preview, scan list, export button) |
 | `app/src/main/AndroidManifest.xml` | Camera permission and activity |

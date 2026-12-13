@@ -55,9 +55,7 @@ class MainActivity : AppCompatActivity() {
             if (uri == null) { quitAfterSave = false; return@registerForActivityResult }
             try {
                 contentResolver.openOutputStream(uri, "wt")!!.use { out ->
-                    val p = getSharedPreferences("settings", MODE_PRIVATE)
-                    store.exportTo(out, p.getString("section", "") ?: "", p.getBoolean("login_id", true), p.getBoolean("export_timestamp", false),
-                        p.getString("assignment", "") ?: "", p.getString("points", "") ?: "")
+                    writeExport(out)
                 }
                 unsaved = false
                 Toast.makeText(this, "Saved CSV", Toast.LENGTH_SHORT).show()
@@ -68,6 +66,61 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+    private fun writeExport(out: java.io.OutputStream) {
+        val p = getSharedPreferences("settings", MODE_PRIVATE)
+        store.exportTo(out, p.getString("section", "") ?: "", p.getBoolean("login_id", true),
+            p.getBoolean("export_timestamp", false),
+            p.getString("assignment", "") ?: "", p.getString("points", "") ?: "")
+    }
+
+    // ---- Autosave: a backup copy written when scanning pauses or the app leaves the screen. ----
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val autosaveRunnable = Runnable { autosave() }
+    private var autosaveDelayMs = 30_000L
+    private var autosavedAt = 0
+
+    /**
+     * Writes the export to Downloads/ScanLedger/ScanLedger_autosave_<date>.csv (same file is overwritten
+     * during a day). Android 10+ uses MediaStore (no permission); older versions write to the app's
+     * external files folder. Does not clear [unsaved]: the user's own Export still counts as the real save.
+     */
+    private fun autosave() {
+        handler.removeCallbacks(autosaveRunnable)
+        if (store.scanCount() == 0 || autosavedAt == store.scanCount()) return
+        val name = "ScanLedger_autosave_" +
+            java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date()) + ".csv"
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                val rel = android.os.Environment.DIRECTORY_DOWNLOADS + "/ScanLedger/"
+                val coll = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                val uri = contentResolver.query(
+                    coll, arrayOf(android.provider.MediaStore.Downloads._ID),
+                    "${android.provider.MediaStore.Downloads.DISPLAY_NAME}=? AND " +
+                        "${android.provider.MediaStore.Downloads.RELATIVE_PATH}=?",
+                    arrayOf(name, rel), null
+                )?.use { c ->
+                    if (c.moveToFirst()) android.content.ContentUris.withAppendedId(coll, c.getLong(0)) else null
+                } ?: contentResolver.insert(coll, android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
+                    put(android.provider.MediaStore.Downloads.MIME_TYPE, "text/csv")
+                    put(android.provider.MediaStore.Downloads.RELATIVE_PATH, rel)
+                })!!
+                contentResolver.openOutputStream(uri, "wt")!!.use { writeExport(it) }
+            } else {
+                val dir = java.io.File(getExternalFilesDir(null), "autosave").apply { mkdirs() }
+                java.io.File(dir, name).outputStream().use { writeExport(it) }
+            }
+            autosavedAt = store.scanCount()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Autosave failed: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        autosave() // app closed, backgrounded or screen off
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -77,6 +130,7 @@ class MainActivity : AppCompatActivity() {
         val prefs = getSharedPreferences("settings", MODE_PRIVATE)
         store.windowMs = (prefs.getFloat("window_hours", 4f) * 3_600_000L).toLong()
         duplicateSound = prefs.getBoolean("duplicate_sound", false)
+        autosaveDelayMs = prefs.getLong("autosave_seconds", 30L) * 1000
         // Settings: gear button at the top right.
         findViewById<android.view.View>(R.id.settings).setOnClickListener { showSettings(prefs) }
         findViewById<Button>(R.id.share).setOnClickListener { saveCsv(false) }
@@ -141,6 +195,8 @@ class MainActivity : AppCompatActivity() {
         }
         tone.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
         unsaved = true
+        handler.removeCallbacks(autosaveRunnable)
+        if (autosaveDelayMs > 0) handler.postDelayed(autosaveRunnable, autosaveDelayMs) // autosave after the configured idle time
         status.text = "Saved: $id"
         recent.addFirst(line)
         if (recent.size > 50) recent.removeLast()
@@ -148,58 +204,84 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showSettings(prefs: android.content.SharedPreferences) {
-        val section = EditText(this).apply {
-            hint = "Section (blank = no Section column)"
-            setText(prefs.getString("section", ""))
-        }
-        val loginId = CheckBox(this).apply {
-            text = "Add \"SIS Login ID\" column (copy of SIS User ID)"
-            isChecked = prefs.getBoolean("login_id", true)
-        }
-        val assignment = EditText(this).apply {
-            hint = "Assignment name, e.g. Attendance Jan 11 (blank = no column)"
-            setText(prefs.getString("assignment", ""))
-        }
-        val points = EditText(this).apply {
-            hint = "Points for this assignment, e.g. 1"
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-            setText(prefs.getString("points", ""))
-        }
-        val stamp = CheckBox(this).apply {
-            text = "Include timestamp column in export"
-            isChecked = prefs.getBoolean("export_timestamp", false)
-        }
-        val hours = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-            setText((store.windowMs / 3_600_000.0).toString().removeSuffix(".0"))
-            background = android.graphics.drawable.GradientDrawable().apply {
+        val numeric = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        val boxed = { e: EditText ->
+            e.background = android.graphics.drawable.GradientDrawable().apply {
                 setStroke(3, android.graphics.Color.GRAY); cornerRadius = 12f
             }
-            setPadding(24, 20, 24, 20)
+            e.setPadding(24, 20, 24, 20)
+        }
+        val section = EditText(this).apply {
+            hint = "e.g. C S329E(55179)"; setText(prefs.getString("section", "")); boxed(this)
+        }
+        val assignment = EditText(this).apply {
+            hint = "e.g. Attendance Jan 11"; setText(prefs.getString("assignment", "")); boxed(this)
+        }
+        val points = EditText(this).apply {
+            hint = "e.g. 1"; inputType = numeric; setText(prefs.getString("points", "")); boxed(this)
+        }
+        val loginId = CheckBox(this).apply {
+            text = "Add \"SIS Login ID\" column"; isChecked = prefs.getBoolean("login_id", true)
+        }
+        val stamp = CheckBox(this).apply {
+            text = "Add \"Timestamp\" column"; isChecked = prefs.getBoolean("export_timestamp", false)
+        }
+        val hours = EditText(this).apply {
+            inputType = numeric
+            setText((store.windowMs / 3_600_000.0).toString().removeSuffix(".0")); boxed(this)
         }
         val dupSound = CheckBox(this).apply {
-            text = "Play sound for duplicate scans"
-            isChecked = duplicateSound
+            text = "Play sound for duplicate scans"; isChecked = duplicateSound
+        }
+        val autosaveSecs = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText((autosaveDelayMs / 1000).toString()); boxed(this)
         }
         val reset = Button(this).apply {
             text = "Reset (clear scans & timers)"
             setOnClickListener { confirmReset() }
         }
+        fun heading(t: String) = TextView(this).apply {
+            text = t; textSize = 13f; isAllCaps = true
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(android.graphics.Color.GRAY); setPadding(0, 40, 0, 4)
+        }
+        fun title(t: String, help: String) = TextView(this).apply {
+            text = "$t\n$help"; textSize = 14f; setPadding(0, 20, 0, 8)
+            val sp = android.text.SpannableString(text)
+            sp.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, t.length, 0)
+            sp.setSpan(android.text.style.RelativeSizeSpan(0.85f), t.length, sp.length, 0)
+            text = sp
+        }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 24, 48, 0)
-            addView(section); addView(assignment); addView(points); addView(loginId); addView(stamp)
-            addView(TextView(context).apply {
-                text = "Time limit (hours) before a duplicate scan is accepted again"
-                textSize = 14f
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
-                setPadding(0, 32, 0, 8)
-            })
-            addView(hours); addView(dupSound); addView(reset)
+            setPadding(48, 8, 48, 24)
+            addView(heading("Export columns"))
+            addView(title("Section", "Class section added as a \"Section\" column on every row. Leave blank for no column."))
+            addView(section)
+            addView(title("Assignment name", "Adds a column with this name. Leave blank for no column."))
+            addView(assignment)
+            addView(title("Assignment points", "Value placed in the assignment column for every student."))
+            addView(points)
+            addView(title("SIS Login ID", "Adds a column that repeats each student's SIS User ID."))
+            addView(loginId)
+            addView(title("Timestamp", "Adds a last column with each student's first scan time."))
+            addView(stamp)
+            addView(heading("Scanning"))
+            addView(title("Duplicate time limit (hours)", "A student scanned again within this time is ignored. Decimals allowed, e.g. 0.5."))
+            addView(hours)
+            addView(title("Duplicate sound", "Plays an error tone when an already-scanned code is scanned again."))
+            addView(dupSound)
+            addView(heading("Autosave"))
+            addView(title("Autosave after no activity (seconds)", "Saves a backup CSV to Downloads/ScanLedger this many seconds after the last scan. 0 = only when the app is closed. The app also autosaves whenever it leaves the screen."))
+            addView(autosaveSecs)
+            addView(heading("Data"))
+            addView(title("Reset", "Deletes all scans and restarts duplicate timers. Export first if you need the data."))
+            addView(reset)
         }
         AlertDialog.Builder(this)
             .setTitle("Settings")
-            .setView(box)
+            .setView(android.widget.ScrollView(this).apply { addView(box) })
             .setPositiveButton("Apply") { _, _ ->
                 prefs.edit().putString("section", section.text.toString().trim())
                     .putBoolean("login_id", loginId.isChecked)
@@ -207,6 +289,10 @@ class MainActivity : AppCompatActivity() {
                     .putString("assignment", assignment.text.toString().trim())
                     .putString("points", points.text.toString().trim()).apply()
                 duplicateSound = dupSound.isChecked
+                val secs = autosaveSecs.text.toString().toLongOrNull()?.coerceAtLeast(0) ?: 30L
+                autosaveDelayMs = secs * 1000
+                prefs.edit().putLong("autosave_seconds", secs).apply()
+                autosavedAt = -1 // export settings may have changed: allow a fresh autosave
                 prefs.edit().putBoolean("duplicate_sound", duplicateSound).apply()
                 val h = hours.text.toString().toFloatOrNull()
                 if (h == null || h <= 0f) {
@@ -227,6 +313,7 @@ class MainActivity : AppCompatActivity() {
             .setMessage("This deletes all scans and restarts the duplicate timers. Export the CSV first if you need it.")
             .setPositiveButton("Reset") { _, _ ->
                 store.reset()
+                autosavedAt = 0
                 recent.clear()
                 log.text = ""
                 unsaved = false
@@ -244,6 +331,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        handler.removeCallbacks(autosaveRunnable)
         tone.release()
         scanner.close()
         executor.shutdown()
