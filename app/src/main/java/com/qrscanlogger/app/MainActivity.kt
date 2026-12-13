@@ -77,8 +77,8 @@ class MainActivity : AppCompatActivity() {
         val prefs = getSharedPreferences("settings", MODE_PRIVATE)
         store.windowMs = (prefs.getFloat("window_hours", 4f) * 3_600_000L).toLong()
         duplicateSound = prefs.getBoolean("duplicate_sound", false)
-        // Hidden: long-press the status line to open settings / reset.
-        status.setOnLongClickListener { showSettings(prefs); true }
+        // Settings: gear button at the top right.
+        findViewById<android.view.View>(R.id.settings).setOnClickListener { showSettings(prefs) }
         findViewById<Button>(R.id.share).setOnClickListener { saveCsv(false) }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -125,7 +125,7 @@ class MainActivity : AppCompatActivity() {
     // Called on the main thread (ML Kit success listener).
     private fun handleCode(id: String) {
         if (!store.isValid(id)) {
-            status.text = "Invalid QR (need: Student,ID,SIS User ID)"
+            status.text = "Invalid QR. Expected: Student,ID,SIS User ID (ID digits only)"
             return
         }
         val line = store.record(id)
@@ -198,7 +198,7 @@ class MainActivity : AppCompatActivity() {
             addView(hours); addView(dupSound); addView(reset)
         }
         AlertDialog.Builder(this)
-            .setTitle("Hidden options")
+            .setTitle("Settings")
             .setView(box)
             .setPositiveButton("Apply") { _, _ ->
                 prefs.edit().putString("section", section.text.toString().trim())

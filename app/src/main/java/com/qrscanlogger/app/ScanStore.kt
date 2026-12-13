@@ -35,11 +35,11 @@ class ScanStore(val file: File, @Volatile var windowMs: Long = DEFAULT_WINDOW_MS
             }
             file.writeText(migrated.toString())
         }
-        // Purge incomplete rows (blank ID or SIS User ID) left by older versions / malformed QR codes.
+        // Purge invalid rows (blank/non-numeric ID, blank SIS User ID) left by older versions / malformed QR codes.
         val all = file.readLines().drop(1)
         val good = all.filter { line ->
             val f = parseFields(line)
-            f.size >= 4 && f[2].isNotBlank() && f[3].isNotBlank()
+            f.size >= 4 && f[2].isNotBlank() && f[2].all { it in '0'..'9' } && f[3].isNotBlank()
         }
         if (good.size != all.size) file.writeText(HEADER + good.joinToString("") { it + "\n" })
         good.forEach { line ->
@@ -49,10 +49,14 @@ class ScanStore(val file: File, @Volatile var windowMs: Long = DEFAULT_WINDOW_MS
         }
     }
 
-    /** True if [raw] is a complete "Student,ID,SIS User ID" scan (all three non-blank). */
+    /**
+     * True only for "Student,ID,SIS User ID": exactly two commas (three non-blank parts),
+     * and the ID made up of digits only.
+     */
     fun isValid(raw: String): Boolean {
-        val (student, id, sis) = splitScan(raw)
-        return student.isNotBlank() && id.isNotBlank() && sis.isNotBlank()
+        val parts = raw.split(',').map { it.trim() }
+        return parts.size == 3 && parts[0].isNotBlank() && parts[1].isNotBlank() &&
+            parts[1].all { it in '0'..'9' } && parts[2].isNotBlank()
     }
 
     /**
@@ -86,7 +90,7 @@ class ScanStore(val file: File, @Volatile var windowMs: Long = DEFAULT_WINDOW_MS
         val seen = HashSet<String>()
         file.readLines().drop(1).forEach { line ->
             val f = parseFields(line)
-            if (f.size < 4 || f[2].isBlank() || f[3].isBlank()) return@forEach // incomplete row
+            if (f.size < 4 || f[2].isBlank() || !f[2].all { it in '0'..'9' } || f[3].isBlank()) return@forEach // invalid row
             if (!seen.add(f[2])) return@forEach // one row per student (identified by ID)
             val row = arrayListOf(f[1], f[2], f[3])
             if (loginId) row.add(f[3])

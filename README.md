@@ -6,13 +6,14 @@ An Android app that scans QR codes with the phone camera, reads student details 
 
 - **Continuous QR scanning** using CameraX and Google ML Kit (QR codes only).
 - **Beep** on every newly recorded scan.
-- **QR content**: each code holds the text `Student,ID,SIS User ID`. It is split on commas (a name containing commas is kept intact).
-- **CSV export** with one row per student (rescans are never exported twice). Columns are configurable in the hidden options: `Student` (always first), `ID`, `SIS User ID`, then optionally `SIS Login ID`, `Section`, an assignment column and `Timestamp`.
-- **Duplicate suppression**: an ID already logged within the duplicate window (default **4 hours**) is not added again. The screen shows "Already scanned" and no beep plays. The check is based on the CSV contents, so it survives app restarts.
+- **QR content and validation**: each code holds the text `Student,ID,SIS User ID`, e.g. `Alice Johnson,1234567,aj23876`. A code is accepted only if it has **exactly two commas** (three non-blank values) and the `ID` contains **digits only**. Anything else shows "Invalid QR", plays no beep and logs nothing. Student names therefore cannot contain commas.
+- **CSV export** with one row per student (a student rescanned after the time limit is still exported only once, with their first scan). Columns are configurable in the Settings: `Student` (always first), `ID`, `SIS User ID`, then optionally `SIS Login ID`, `Section`, an assignment column and `Timestamp`.
+- **Duplicate suppression**: an ID already logged within the duplicate window (default **4 hours**) is not added again; students are identified by their `ID`. The screen shows "Already scanned" and no beep plays. The check is based on the log contents, so it survives app restarts.
 - **Configurable duplicate window** (hours, decimals allowed), saved across restarts.
 - **Export with a file name of your choice**: the Export button opens Android's save dialog to pick the file name and location.
 - **Save prompt on quit**: pressing Back with unexported scans asks whether to save first.
-- **Hidden reset**: clears all scans and duplicate timers, tucked away so it can't be hit by accident.
+- **Settings** (gear icon, top right): section, assignment and points, SIS Login ID, timestamp, duplicate time limit, duplicate sound and reset.
+- **Reset** (in Settings): clears all scans and duplicate timers, behind a confirmation so it can't be hit by accident.
 
 ### Export columns
 
@@ -44,12 +45,12 @@ Alice Johnson,1234567,aj23876,aj23876,001,1,2026-12-11 17:30:05
 Bob Smith,2345678,bs41230,bs41230,001,1,2026-12-11 17:31:42
 ```
 
-The internal working log (`scans.csv`) has an extra leading `timestamp` column (phone local time, `yyyy-MM-dd HH:mm:ss`) used for duplicate detection. Fields containing commas, quotes or newlines are quoted per standard CSV rules.
+The internal working log (`scans.csv`) has an extra leading `timestamp` column (phone local time, `yyyy-MM-dd HH:mm:ss`) used for duplicate detection. On startup, any older logged rows with a blank or non-numeric ID or a blank SIS User ID are removed. Fields containing commas, quotes or newlines are quoted per standard CSV rules.
 
 ## Using the app
 
 1. Open **ScanLedger** and grant the camera permission.
-2. Point the camera at a QR code. A beep and "Saved: <id>" confirm it was logged. The latest 50 scans are listed on screen.
+2. Point the camera at a QR code. A beep and "Saved: <code text>" confirm it was logged; an invalid code shows "Invalid QR" instead. The latest 50 scans are listed on screen.
 3. Scanning the same code again within the duplicate window shows "Already scanned" and does nothing.
 4. Tap **Export CSV (choose file name)**. Enter a file name and location in the system dialog (default `scans_<date>_<time>.csv`).
 5. Press **Back** to quit. If there are scans you haven't exported since the last export, you are asked:
@@ -59,9 +60,9 @@ The internal working log (`scans.csv`) has an extra leading `timestamp` column (
 
    If saving fails or you cancel the name dialog, the app stays open. Swiping the app away from recent apps does not show this prompt.
 
-### Hidden settings and reset
+### Settings and reset
 
-**Long-press the status line** (the bold text under the camera preview) to open the "Hidden options" dialog, then tap **Apply**. Settings are saved across restarts and are read at export time, so they affect the next export, including scans already made.
+Tap the **gear icon** at the top right of the main screen to open the **Settings** dialog, then tap **Apply**. The Reset button is inside it. Settings are saved across restarts and are read at export time, so they affect the next export, including scans already made.
 
 - **Section**: a class section number. If filled in, exports gain a `Section` column with this value on every row. Blank = no column.
 - **Assignment name** and **Points**: e.g. `Attendance Jan 11` and `1`. Exports gain a column headed by the assignment name with the points value on every student row. Blank name = no column (points are ignored); name with blank points = empty cells.
@@ -85,9 +86,9 @@ No storage permission is needed. This folder is deleted when the app is uninstal
 
 | File | Purpose |
 |------|---------|
-| `app/src/main/java/com/qrscanlogger/app/MainActivity.kt` | Camera preview, QR detection, beep, UI, export, quit prompt, settings/reset dialogs |
-| `app/src/main/java/com/qrscanlogger/app/ScanStore.kt` | CSV reading/writing, duplicate window rule, reset |
-| `app/src/main/res/layout/activity_main.xml` | Screen layout |
+| `app/src/main/java/com/qrscanlogger/app/MainActivity.kt` | Camera preview, QR detection, beep, UI, export, quit prompt, Settings dialog and reset |
+| `app/src/main/java/com/qrscanlogger/app/ScanStore.kt` | QR validation, CSV reading/writing, duplicate window rule, export columns, reset |
+| `app/src/main/res/layout/activity_main.xml` | Screen layout (header with settings gear, camera preview, scan list, export button) |
 | `app/src/main/AndroidManifest.xml` | Camera permission and activity |
 
 The Kotlin package and application ID remain `com.qrscanlogger.app` (changing the ID would make Android treat it as a different app).
@@ -144,7 +145,7 @@ Use a physical phone (emulator cameras are poor for QR codes).
 
 ## Configuration
 
-- Export columns and duplicate window: set at runtime via the hidden options dialog (default is `ScanStore.DEFAULT_WINDOW_MS`, 4 hours).
+- Export columns and duplicate window: set at runtime via the Settings dialog (default is `ScanStore.DEFAULT_WINDOW_MS`, 4 hours).
 - Beep sound/duration: the `tone.startTone(...)` call in `MainActivity.handleCode`.
 
 ## Tech
