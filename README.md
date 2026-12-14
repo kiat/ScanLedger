@@ -52,7 +52,7 @@ The internal working log (`scans.csv`) has an extra leading `timestamp` column (
 ## Using the app
 
 1. Open **ScanLedger** and grant the camera permission.
-2. Point the camera at a QR code. A beep and "Saved: <code text>" confirm it was logged; an invalid code shows "Invalid QR" instead. The latest 50 scans are listed on screen.
+2. Point the camera at a QR code in the camera preview (about the top 30% of the flexible screen area; the scan list below it takes about 70%). A beep and "Saved: <code text>" confirm it was logged; an invalid code shows "Invalid QR" instead. The latest 50 scans are listed on screen.
 3. Scanning the same code again within the duplicate window shows "Already scanned" and does nothing.
 4. Tap **Export CSV**. Enter a file name and location in the system dialog (default `scans_<date>_<time>.csv`).
 5. Press **Back** to quit. If there are scans you haven't exported since the last export, you are asked:
@@ -64,7 +64,7 @@ The internal working log (`scans.csv`) has an extra leading `timestamp` column (
 
 ### Settings and reset
 
-Tap the **gear icon** at the top right of the main screen to open the **Settings** dialog, then tap **Apply**. The Reset button is inside it. Settings are saved across restarts and are read at export time, so they affect the next export, including scans already made.
+Tap the **gear icon** at the top right of the main screen to open the **Settings** dialog, then change what you need and tap **Done** (or press Back or tap outside the dialog). Every setting is saved automatically when the dialog closes and is restored the next time the app opens. The Reset button is inside the dialog. Settings are read at export time and are read at export time, so they affect the next export, including scans already made.
 
 The dialog is grouped into sections, and every setting has a bold title with a one-line explanation:
 

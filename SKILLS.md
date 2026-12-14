@@ -19,7 +19,7 @@ Step-by-step recipes for common tasks in ScanLedger. Agents and humans can follo
 ## Add a Settings option
 
 1. In `MainActivity.showSettings`, create the control, and add it with `title("Name", "one-line help")` under the right `heading(...)`.
-2. Load it from `prefs` and save it in the **Apply** handler. Reset `autosavedAt = -1` if it affects the export.
+2. Load it from `prefs` and save it in `save()` (it runs whenever the Settings dialog closes). Reset `autosavedAt = -1` if it affects the export.
 3. Document it in the README Settings list.
 4. Check: build. Every control must have a visible title.
 

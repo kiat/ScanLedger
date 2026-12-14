@@ -300,34 +300,36 @@ class MainActivity : AppCompatActivity() {
             addView(title("Reset", "Deletes all scans and restarts duplicate timers. Export first if you need the data."))
             addView(reset)
         }
+        // Saves every setting to SharedPreferences; runs whenever the dialog closes (Done, back, or tap outside).
+        fun save() {
+            prefs.edit().putString("section", section.text.toString().trim())
+                .putBoolean("login_id", loginId.isChecked)
+                .putBoolean("export_timestamp", stamp.isChecked)
+                .putString("assignment", assignment.text.toString().trim())
+                .putString("points", points.text.toString().trim()).apply()
+            prefs.edit().putString("canvas_url", canvasUrl.text.toString().trim())
+                .putString("canvas_course", canvasCourse.text.toString().trim())
+                .putString("canvas_token", canvasToken.text.toString().trim()).apply()
+            duplicateSound = dupSound.isChecked
+            val secs = autosaveSecs.text.toString().toLongOrNull()?.coerceAtLeast(0) ?: 30L
+            autosaveDelayMs = secs * 1000
+            prefs.edit().putLong("autosave_seconds", secs).apply()
+            autosavedAt = -1 // export settings may have changed: allow a fresh autosave
+            prefs.edit().putBoolean("duplicate_sound", duplicateSound).apply()
+            val h = hours.text.toString().toFloatOrNull()
+            if (h == null || h <= 0f) {
+                Toast.makeText(this, "Enter a number greater than 0", Toast.LENGTH_SHORT).show()
+            } else {
+                prefs.edit().putFloat("window_hours", h).apply()
+                store.windowMs = (h * 3_600_000L).toLong()
+                Toast.makeText(this, "Settings saved", Toast.LENGTH_SHORT).show()
+            }
+        }
         AlertDialog.Builder(this)
             .setTitle("Settings")
             .setView(android.widget.ScrollView(this).apply { addView(box) })
-            .setPositiveButton("Apply") { _, _ ->
-                prefs.edit().putString("section", section.text.toString().trim())
-                    .putBoolean("login_id", loginId.isChecked)
-                    .putBoolean("export_timestamp", stamp.isChecked)
-                    .putString("assignment", assignment.text.toString().trim())
-                    .putString("points", points.text.toString().trim()).apply()
-                prefs.edit().putString("canvas_url", canvasUrl.text.toString().trim())
-                    .putString("canvas_course", canvasCourse.text.toString().trim())
-                    .putString("canvas_token", canvasToken.text.toString().trim()).apply()
-                duplicateSound = dupSound.isChecked
-                val secs = autosaveSecs.text.toString().toLongOrNull()?.coerceAtLeast(0) ?: 30L
-                autosaveDelayMs = secs * 1000
-                prefs.edit().putLong("autosave_seconds", secs).apply()
-                autosavedAt = -1 // export settings may have changed: allow a fresh autosave
-                prefs.edit().putBoolean("duplicate_sound", duplicateSound).apply()
-                val h = hours.text.toString().toFloatOrNull()
-                if (h == null || h <= 0f) {
-                    Toast.makeText(this, "Enter a number greater than 0", Toast.LENGTH_SHORT).show()
-                } else {
-                    prefs.edit().putFloat("window_hours", h).apply()
-                    store.windowMs = (h * 3_600_000L).toLong()
-                    Toast.makeText(this, "Window set to $h h", Toast.LENGTH_SHORT).show()
-                }
-            }
-            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Done", null)
+            .setOnDismissListener { save() }
             .show()
     }
 
