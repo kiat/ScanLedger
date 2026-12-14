@@ -161,8 +161,9 @@ attendance assignment in Canvas or exported as a CSV file.}
   \item \textbf{Before class.} In Canvas, create an assignment for the class day, for
         example ``Attendance Jan 11'', with the number of points attendance is worth
         (see Section~\ref{sec:canvas}).
-  \item \textbf{Open the app} and grant the camera permission. In \emph{Settings}
-        (gear icon) enter the assignment name and points, and any export options.
+  \item \textbf{Open the app} and grant the camera permission. In the \emph{Course} dialog
+        enter the course name, assignment name and points (and, for Canvas, the Canvas URL, course ID
+        and access token); the gear icon holds the app settings.
   \item \textbf{Scan.} Each student shows their QR code and the instructor points the
         phone at it. A beep and a ``Saved'' message confirm the scan. An invalid code
         shows ``Invalid QR''; a student who was already scanned shows ``Already scanned''.
@@ -223,13 +224,13 @@ ScanLedger is a single-activity Android application written in Kotlin
 \toprule
 \textbf{File} & \textbf{Responsibility}\\
 \midrule
-\texttt{MainActivity.kt} & Screen, camera and ML Kit pipeline, beep, Settings dialog,
-  export, autosave, quit prompt, Canvas dialogs\\
+\texttt{MainActivity.kt} & Screen, camera and ML Kit pipeline, beep, Course and app settings
+  dialogs, export, autosave, quit prompt, Canvas dialogs\\
 \texttt{ScanStore.kt} & QR validation, working log, duplicate window, export column
   logic, reset\\
 \texttt{CanvasClient.kt} & Canvas REST calls: find or create the assignment, post a
   grade per student\\
-\texttt{activity\_main.xml} & Layout: header with Settings gear, camera preview (40\%),
+\texttt{activity\_main.xml} & Layout: header with Course button and settings gear, camera preview (40\%),
   scan list (60\%), Export and Upload buttons\\
 \bottomrule
 \end{tabular}
@@ -252,12 +253,16 @@ is not copied to cloud backups.
 
 \subsection{Settings}
 All settings are stored in \texttt{SharedPreferences} and saved automatically when
-the Settings dialog closes, so they are restored the next time the app is opened.
+a settings dialog closes, so they are restored the next time the app is opened.
+They are split into two dialogs:
 \begin{itemize}
-  \item \textbf{Export columns:} Section, assignment name, assignment points,
-        \emph{SIS Login ID} column, \emph{Timestamp} column.
-  \item \textbf{Scanning:} duplicate time limit (hours) and an optional duplicate sound.
-  \item \textbf{Autosave:} idle seconds before a backup is written.
+  \item \textbf{Course} (header button), used by both the CSV export and the Canvas
+        upload. \emph{Part~1, course:} course name (exported as the \texttt{Section}
+        column), assignment name and assignment points. \emph{Part~2, Canvas only:}
+        Canvas URL, Canvas course ID and access token.
+  \item \textbf{App settings} (gear icon): extra export columns (\emph{SIS Login ID},
+        \emph{Timestamp}), the duplicate time limit and optional duplicate sound, and the
+        autosave idle time.
   \item \textbf{Reset} (clear scans and timers) is deliberately placed in a hidden
         dialog opened by long-pressing the status line, behind a confirmation, so it
         cannot be triggered accidentally.
@@ -301,9 +306,10 @@ recommended so that assignment groups, due dates and visibility are set as inten
 
 \paragraph{Guided flow.}
 \begin{enumerate}
-  \item The instructor taps \textbf{Upload to Canvas} and enters, or checks,
-        the Canvas URL, Course ID, access token, assignment name and points
-        (remembered from the previous use).
+  \item The instructor fills in the \textbf{Course} settings once (Canvas URL, Canvas
+        course ID, access token, assignment name and points); they are remembered. When
+        \textbf{Upload to Canvas} is tapped, the app lists anything still missing and
+        offers to open the Course settings.
   \item A confirmation screen shows the values (with the token masked) and the number
         of students to be graded, and asks ``Are these correct?''.
   \item Only after the instructor confirms does the upload start. Progress is shown,

@@ -12,14 +12,14 @@ Step-by-step recipes for common tasks in ScanLedger. Agents and humans can follo
 
 1. In `ScanStore.exportTo`, add a parameter, extend the `header` list, and add the matching value to `row` in the same position.
 2. Pass the value from `MainActivity.writeExport` (read it from `SharedPreferences("settings")`).
-3. Add a Settings field (see next recipe).
+3. Add a field in the Course dialog (`showCourse`) if it is about the class, otherwise in App settings (see next recipe).
 4. Update the column table and examples in the README. Keep `Student` first.
 5. Check: build, then confirm header and rows line up for the on/off cases.
 
 ## Add a Settings option
 
-1. In `MainActivity.showSettings`, create the control, and add it with `title("Name", "one-line help")` under the right `heading(...)`.
-2. Load it from `prefs` and save it in `save()` (it runs whenever the Settings dialog closes). Reset `autosavedAt = -1` if it affects the export.
+1. Class/Canvas-related: `MainActivity.showCourse` (Part 1 shared by export and Canvas, Part 2 Canvas only). Everything else: `MainActivity.showSettings`. In the right one, create the control, and add it with `title("Name", "one-line help")` under the right `heading(...)`.
+2. Load it from `prefs` and save it when the dialog closes (`setOnDismissListener` in `showCourse`, `save()` in `showSettings`). Reset `autosavedAt = -1` if it affects the export.
 3. Document it in the README Settings list.
 4. Check: build. Every control must have a visible title.
 

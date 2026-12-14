@@ -31,6 +31,7 @@ import java.util.concurrent.Executors
 class MainActivity : AppCompatActivity() {
     private lateinit var store: ScanStore
     private lateinit var status: TextView
+    private lateinit var count: TextView
     private lateinit var log: TextView
     private val executor = Executors.newSingleThreadExecutor()
     private val tone = ToneGenerator(AudioManager.STREAM_MUSIC, 100)
@@ -126,12 +127,15 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
         status = findViewById(R.id.status)
         log = findViewById(R.id.log)
+        count = findViewById(R.id.count)
         store = ScanStore(java.io.File(getExternalFilesDir(null), "scans.csv"))
         val prefs = getSharedPreferences("settings", MODE_PRIVATE)
+        updateCount()
         store.windowMs = (prefs.getFloat("window_hours", 4f) * 3_600_000L).toLong()
         duplicateSound = prefs.getBoolean("duplicate_sound", false)
         autosaveDelayMs = prefs.getLong("autosave_seconds", 30L) * 1000
         // Settings: gear button at the top right.
+        findViewById<android.view.View>(R.id.course).setOnClickListener { showCourse(prefs) }
         findViewById<android.view.View>(R.id.settings).setOnClickListener { showSettings(prefs) }
         // Hidden: long-press the status line to reach Reset.
         status.setOnLongClickListener { showHiddenOptions(); true }
@@ -201,28 +205,90 @@ class MainActivity : AppCompatActivity() {
         handler.removeCallbacks(autosaveRunnable)
         if (autosaveDelayMs > 0) handler.postDelayed(autosaveRunnable, autosaveDelayMs) // autosave after the configured idle time
         status.text = "Saved: $id"
+        updateCount()
         recent.addFirst(line)
         if (recent.size > 50) recent.removeLast()
         log.text = recent.joinToString("\n")
     }
 
+    // ---- Shared dialog building blocks ----
+    private fun boxed(e: EditText) {
+        e.background = android.graphics.drawable.GradientDrawable().apply {
+            setStroke(3, android.graphics.Color.GRAY); cornerRadius = 12f
+        }
+        e.setPadding(24, 20, 24, 20)
+    }
+
+    private fun heading(t: String) = TextView(this).apply {
+        text = t; textSize = 13f; isAllCaps = true
+        setTypeface(typeface, android.graphics.Typeface.BOLD)
+        setTextColor(android.graphics.Color.GRAY); setPadding(0, 40, 0, 4)
+    }
+
+    private fun title(t: String, help: String) = TextView(this).apply {
+        val sp = android.text.SpannableString("$t\n$help")
+        sp.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, t.length, 0)
+        sp.setSpan(android.text.style.RelativeSizeSpan(0.85f), t.length, sp.length, 0)
+        text = sp; textSize = 14f; setPadding(0, 20, 0, 8)
+    }
+
+    /**
+     * Course settings: everything about the class, shared by the CSV export and the Canvas upload.
+     * Part 1 is the course and assignment; part 2 is what only the Canvas upload needs. Saved when closed.
+     */
+    private fun showCourse(prefs: android.content.SharedPreferences) {
+        fun field(hint: String, key: String, type: Int = InputType.TYPE_CLASS_TEXT) = EditText(this).apply {
+            this.hint = hint; inputType = type; setText(prefs.getString(key, "")); boxed(this)
+        }
+        val courseName = field("e.g. C S329E(55179)", "section")
+        val assignment = field("e.g. Attendance Jan 11", "assignment")
+        val points = field("e.g. 1", "points", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val url = field("e.g. https://school.instructure.com", "canvas_url", InputType.TYPE_TEXT_VARIATION_URI)
+        val courseId = field("e.g. 1234567", "canvas_course", InputType.TYPE_CLASS_NUMBER)
+        val token = field("Paste your access token", "canvas_token",
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 8, 48, 24)
+            addView(heading("Part 1: Course (CSV export and Canvas upload)"))
+            addView(title("Course name", "Your class, e.g. C S329E(55179). Added as the \"Section\" column in the CSV. Leave blank for no column."))
+            addView(courseName)
+            addView(title("Assignment name", "The attendance assignment for this class day. Adds a column with this name to the CSV, and is the Canvas assignment that receives the grades."))
+            addView(assignment)
+            addView(title("Assignment points", "Points given to every scanned student."))
+            addView(points)
+            addView(heading("Part 2: Canvas upload only"))
+            addView(title("Canvas URL", "Your school's Canvas address."))
+            addView(url)
+            addView(title("Canvas Course ID", "The number in your course URL: .../courses/<this number>."))
+            addView(courseId)
+            addView(title("Access token", "Canvas: Account > Settings > New Access Token. Stored only on this phone; anyone with it can edit your grades."))
+            addView(token)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Course")
+            .setView(android.widget.ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Done", null)
+            .setOnDismissListener {
+                prefs.edit().putString("section", courseName.text.toString().trim())
+                    .putString("assignment", assignment.text.toString().trim())
+                    .putString("points", points.text.toString().trim())
+                    .putString("canvas_url", url.text.toString().trim())
+                    .putString("canvas_course", courseId.text.toString().trim())
+                    .putString("canvas_token", token.text.toString().trim()).apply()
+                autosavedAt = -1 // export contents may have changed: allow a fresh autosave
+                Toast.makeText(this, "Course settings saved", Toast.LENGTH_SHORT).show()
+            }
+            .show()
+    }
+
+    /** Shows how many different students have been scanned (large number next to the status line). */
+    private fun updateCount() {
+        count.text = store.students().size.toString()
+    }
+
     private fun showSettings(prefs: android.content.SharedPreferences) {
         val numeric = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-        val boxed = { e: EditText ->
-            e.background = android.graphics.drawable.GradientDrawable().apply {
-                setStroke(3, android.graphics.Color.GRAY); cornerRadius = 12f
-            }
-            e.setPadding(24, 20, 24, 20)
-        }
-        val section = EditText(this).apply {
-            hint = "e.g. C S329E(55179)"; setText(prefs.getString("section", "")); boxed(this)
-        }
-        val assignment = EditText(this).apply {
-            hint = "e.g. Attendance Jan 11"; setText(prefs.getString("assignment", "")); boxed(this)
-        }
-        val points = EditText(this).apply {
-            hint = "e.g. 1"; inputType = numeric; setText(prefs.getString("points", "")); boxed(this)
-        }
         val loginId = CheckBox(this).apply {
             text = "Add \"SIS Login ID\" column"; isChecked = prefs.getBoolean("login_id", true)
         }
@@ -240,28 +306,10 @@ class MainActivity : AppCompatActivity() {
             inputType = InputType.TYPE_CLASS_NUMBER
             setText((autosaveDelayMs / 1000).toString()); boxed(this)
         }
-        fun heading(t: String) = TextView(this).apply {
-            text = t; textSize = 13f; isAllCaps = true
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(android.graphics.Color.GRAY); setPadding(0, 40, 0, 4)
-        }
-        fun title(t: String, help: String) = TextView(this).apply {
-            text = "$t\n$help"; textSize = 14f; setPadding(0, 20, 0, 8)
-            val sp = android.text.SpannableString(text)
-            sp.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, t.length, 0)
-            sp.setSpan(android.text.style.RelativeSizeSpan(0.85f), t.length, sp.length, 0)
-            text = sp
-        }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(48, 8, 48, 24)
-            addView(heading("Export columns"))
-            addView(title("Section", "Class section added as a \"Section\" column on every row. Leave blank for no column."))
-            addView(section)
-            addView(title("Assignment name", "Adds a column with this name. Leave blank for no column."))
-            addView(assignment)
-            addView(title("Assignment points", "Value placed in the assignment column for every student."))
-            addView(points)
+            addView(heading("Extra export columns"))
             addView(title("SIS Login ID", "Adds a column that repeats each student's SIS User ID."))
             addView(loginId)
             addView(title("Timestamp", "Adds a last column with each student's first scan time."))
@@ -277,11 +325,8 @@ class MainActivity : AppCompatActivity() {
         }
         // Saves every setting to SharedPreferences; runs whenever the dialog closes (Done, back, or tap outside).
         fun save() {
-            prefs.edit().putString("section", section.text.toString().trim())
-                .putBoolean("login_id", loginId.isChecked)
-                .putBoolean("export_timestamp", stamp.isChecked)
-                .putString("assignment", assignment.text.toString().trim())
-                .putString("points", points.text.toString().trim()).apply()
+            prefs.edit().putBoolean("login_id", loginId.isChecked)
+                .putBoolean("export_timestamp", stamp.isChecked).apply()
             duplicateSound = dupSound.isChecked
             val secs = autosaveSecs.text.toString().toLongOrNull()?.coerceAtLeast(0) ?: 30L
             autosaveDelayMs = secs * 1000
@@ -298,80 +343,36 @@ class MainActivity : AppCompatActivity() {
             }
         }
         AlertDialog.Builder(this)
-            .setTitle("Settings")
+            .setTitle("App settings")
             .setView(android.widget.ScrollView(this).apply { addView(box) })
             .setPositiveButton("Done", null)
             .setOnDismissListener { save() }
             .show()
     }
 
-    /** Step 1 of the Canvas upload: ask for the Canvas details (prefilled from the last use). */
+    /** Uses the saved Course settings; asks the user to complete them first if anything is missing. */
     private fun uploadToCanvas(prefs: android.content.SharedPreferences) {
         val students = store.students()
         if (students.isEmpty()) { Toast.makeText(this, "No scans to upload", Toast.LENGTH_SHORT).show(); return }
-
-        fun field(hint: String, value: String?, type: Int = InputType.TYPE_CLASS_TEXT) = EditText(this).apply {
-            this.hint = hint; inputType = type; setText(value)
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setStroke(3, android.graphics.Color.GRAY); cornerRadius = 12f
-            }
-            setPadding(24, 20, 24, 20)
+        val url = prefs.getString("canvas_url", "")!!.trim()
+        val course = prefs.getString("canvas_course", "")!!.trim()
+        val token = prefs.getString("canvas_token", "")!!.trim()
+        val name = prefs.getString("assignment", "")!!.trim()
+        val points = prefs.getString("points", "")!!.trim()
+        val missing = listOfNotNull(
+            "Assignment name".takeIf { name.isEmpty() },
+            "Assignment points (a number)".takeIf { points.toDoubleOrNull() == null },
+            "Canvas URL".takeIf { url.isEmpty() }, "Canvas Course ID".takeIf { course.isEmpty() },
+            "Access token".takeIf { token.isEmpty() }
+        )
+        if (missing.isNotEmpty()) {
+            AlertDialog.Builder(this).setTitle("Course settings needed")
+                .setMessage("Please fill in: ${missing.joinToString(", ")}.")
+                .setPositiveButton("Open Course settings") { _, _ -> showCourse(prefs) }
+                .setNegativeButton("Cancel", null).show()
+            return
         }
-        fun title(t: String, help: String) = TextView(this).apply {
-            val sp = android.text.SpannableString("$t\n$help")
-            sp.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, t.length, 0)
-            sp.setSpan(android.text.style.RelativeSizeSpan(0.85f), t.length, sp.length, 0)
-            text = sp; textSize = 14f; setPadding(0, 20, 0, 8)
-        }
-        val url = field("e.g. https://school.instructure.com", prefs.getString("canvas_url", ""), InputType.TYPE_TEXT_VARIATION_URI)
-        val course = field("e.g. 1234567", prefs.getString("canvas_course", ""), InputType.TYPE_CLASS_NUMBER)
-        val token = field("Paste your access token", prefs.getString("canvas_token", ""),
-            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        val name = field("e.g. Attendance Jan 11", prefs.getString("assignment", ""))
-        val points = field("e.g. 1", prefs.getString("points", ""),
-            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(48, 8, 48, 24)
-            addView(title("Canvas URL", "Your school's Canvas address."))
-            addView(url)
-            addView(title("Course ID", "The number in your course URL: .../courses/<this number>."))
-            addView(course)
-            addView(title("Access token", "Canvas: Account > Settings > New Access Token. Stored only on this phone; anyone with it can edit your grades."))
-            addView(token)
-            addView(title("Assignment name", "Grades go to this assignment. It is created if it doesn't exist."))
-            addView(name)
-            addView(title("Assignment points", "Points given to every scanned student."))
-            addView(points)
-        }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("Upload to Canvas")
-            .setView(android.widget.ScrollView(this).apply { addView(box) })
-            .setPositiveButton("Next", null) // set below so invalid input keeps the dialog open
-            .setNegativeButton("Cancel", null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val u = url.text.toString().trim(); val c = course.text.toString().trim()
-                val t = token.text.toString().trim(); val n = name.text.toString().trim()
-                val p = points.text.toString().trim()
-                val missing = listOfNotNull(
-                    "Canvas URL".takeIf { u.isEmpty() }, "Course ID".takeIf { c.isEmpty() },
-                    "Access token".takeIf { t.isEmpty() }, "Assignment name".takeIf { n.isEmpty() },
-                    "Assignment points (a number)".takeIf { p.toDoubleOrNull() == null }
-                )
-                if (missing.isNotEmpty()) {
-                    Toast.makeText(this, "Please fill in: ${missing.joinToString(", ")}", Toast.LENGTH_LONG).show()
-                    return@setOnClickListener
-                }
-                prefs.edit().putString("canvas_url", u).putString("canvas_course", c).putString("canvas_token", t)
-                    .putString("assignment", n).putString("points", p).apply()
-                autosavedAt = -1 // assignment/points feed the export too
-                dialog.dismiss()
-                confirmCanvasUpload(u, c, t, n, p, students, prefs)
-            }
-        }
-        dialog.show()
+        confirmCanvasUpload(url, course, token, name, points, students, prefs)
     }
 
     /** Step 2: show the entered details and upload only after the user confirms they are correct. */
@@ -382,7 +383,7 @@ class MainActivity : AppCompatActivity() {
         val masked = if (token.length > 6) "..." + token.takeLast(4) else "****"
         AlertDialog.Builder(this).setTitle("Are these correct?")
             .setMessage(
-                "Canvas URL: $url\nCourse ID: $course\nAccess token: $masked\n" +
+                "Canvas URL: $url\nCanvas Course ID: $course\nAccess token: $masked\n" +
                     "Assignment: $name\nPoints: $points\nStudents to grade: ${students.size}\n\n" +
                     "The assignment is created if it doesn't exist. Existing grades for these students on it are overwritten."
             )
@@ -409,7 +410,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }.start()
             }
-            .setNeutralButton("No, edit") { _, _ -> uploadToCanvas(prefs) }
+            .setNeutralButton("No, edit") { _, _ -> showCourse(prefs) }
             .setNegativeButton("Cancel", null).show()
     }
 
@@ -440,6 +441,7 @@ class MainActivity : AppCompatActivity() {
                 store.reset()
                 autosavedAt = 0
                 recent.clear()
+                updateCount()
                 log.text = ""
                 unsaved = false
                 status.text = "Reset. Point the camera at a QR code"
