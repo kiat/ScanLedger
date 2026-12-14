@@ -49,6 +49,8 @@ Bob Smith,2345678,bs41230,bs41230,001,1,2026-12-11 17:31:42
 
 The internal working log (`scans.csv`) has an extra leading `timestamp` column (phone local time, `yyyy-MM-dd HH:mm:ss`) used for duplicate detection. On startup, any older logged rows with a blank or non-numeric ID or a blank SIS User ID are removed. Fields containing commas, quotes or newlines are quoted per standard CSV rules.
 
+A longer write-up (purpose, anti-fraud design, technical overview, Canvas workflow, limitations, future work) is in [docs/report.tex](docs/report.tex).
+
 ## Using the app
 
 1. Open **ScanLedger** and grant the camera permission.

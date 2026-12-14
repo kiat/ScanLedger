@@ -1,0 +1,387 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{qrcode}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,shapes.symbols,fit,calc}
+\usepackage{float}
+\usepackage{hyperref}
+
+\hypersetup{colorlinks=true, linkcolor=blue!50!black, urlcolor=blue!50!black}
+\lstset{
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{black!4},
+  frame=single,
+  rulecolor=\color{black!20},
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true
+}
+\setlist{itemsep=2pt, topsep=4pt}
+
+\title{ScanLedger: Classroom Attendance with QR Codes\\[2pt]
+\large Design, Implementation and Canvas Integration}
+\author{Project report}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+ScanLedger is an Android application that records student attendance by scanning
+a QR code for each student with the instructor's phone. It rejects malformed codes,
+ignores repeated scans, and produces a gradebook-style CSV file that can be imported
+into Canvas LMS. It can also upload the attendance grades directly to a Canvas
+assignment through the Canvas REST API. This report describes the purpose of the app,
+how it is used in class, how it limits fraudulent check-ins, how it works internally,
+and its current limitations and possible improvements.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+%--------------------------------------------------------------------
+\section{Purpose of the App}
+Taking attendance by roll call or paper sign-in sheets is slow, and transferring the
+result into a learning management system by hand is error-prone. ScanLedger turns
+attendance into a quick scan: each student has a QR code containing their identity,
+the instructor scans it, and the app records the student once for that class day.
+At the end of class, the instructor sends the result to Canvas with one tap, or exports
+a CSV file.
+
+The app is built for large classes where speed matters. It scans continuously (no
+button press per student), plays a beep for each accepted student, and shows the most
+recent scans on screen.
+
+%--------------------------------------------------------------------
+\section{How to Use It for Class Attendance}
+
+\subsection{What each student's QR code contains}
+Each QR code holds one line of plain text with three comma-separated values:
+\begin{lstlisting}
+Student,ID,SIS User ID
+Alice Johnson,1234567,aj23876
+\end{lstlisting}
+These are the same three identity columns that appear in the Canvas gradebook export,
+so the codes can be generated from a Canvas roster export.
+
+Figure~\ref{fig:qr} shows a real, scannable example: the QR code of the student
+\emph{Alice Johnson} with ID \texttt{1234567} and SIS User ID \texttt{aj23876}.
+Scanning it with ScanLedger records exactly that student.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \node[draw=black!30, rounded corners=4pt, fill=white, inner sep=12pt] (card) {%
+    \begin{minipage}{6.4cm}
+      \centering
+      \qrcode[height=4.8cm,nolink]{Alice Johnson,1234567,aj23876}\\[6pt]
+      {\large\bfseries Alice Johnson}
+    \end{minipage}};
+\end{tikzpicture}
+\caption{Example student QR code. The encoded text is
+\texttt{Alice Johnson,1234567,aj23876}.}
+\label{fig:qr}
+\end{figure}
+
+\subsection{Overview}
+Figure~\ref{fig:flow} illustrates the whole process. Students line up and show their
+QR codes one at a time to the instructor, whose phone runs ScanLedger. The app checks
+each code and records the student once. At the end the attendance is either uploaded
+directly to the class day's attendance assignment in Canvas, or exported as a CSV file.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    >=Stealth,
+    person/.pic={
+      \draw[fill=black!10] (0,0.95) circle (0.17);
+      \draw[thick] (0,0.78)--(0,0.25) (0,0.25)--(-0.15,-0.2) (0,0.25)--(0.15,-0.2)
+            (0,0.65)--(0.2,0.45);
+    },
+    box/.style={draw, rounded corners=4pt, align=center, inner sep=6pt, font=\small},
+    arrow/.style={->, very thick, draw=black!60},
+    stepnote/.style={font=\small\bfseries, text=blue!50!black}
+  ]
+
+  % 1. Students in a line, each holding a QR code
+  \foreach \i/\n/\q in {0/Alice/{Alice Johnson,1234567,aj23876},
+                        1/Bob/{Bob Smith,2345678,bs41230},
+                        2/Carlos/{Carlos Hernandez,3456789,ch58914},
+                        3/Fatma/{Fatma Yilmaz,4567890,fy30467}} {
+    \pic at (\i*1.6,0) {person};
+    \node[inner sep=1pt, draw=black!30, fill=white] at (\i*1.6+0.5,0.45)
+         {\qrcode[height=0.6cm,nolink]{\q}};
+    \node[font=\scriptsize] at (\i*1.6+0.15,-0.5) {\n};
+  }
+  \draw[black!40, dashed] (-0.4,-0.8) -- (5.6,-0.8);
+  \node[stepnote, anchor=west] at (-0.4,1.6) {1. Students show their QR codes};
+
+  % 2. Instructor with phone
+  \pic[scale=1.15] at (9.4,0) {person};
+  \node[draw, rounded corners=3pt, fill=blue!10, minimum width=0.6cm, minimum height=1cm]
+       (phone) at (10.3,0.45) {\tiny scan};
+  \node[font=\scriptsize] at (9.3,-0.55) {Instructor};
+  \node[stepnote, anchor=west] at (8.0,1.6) {2. Phone scans each code};
+  \draw[arrow] (6.1,0.45) -- (8.7,0.45);
+
+  % 3. App
+  \node[box, fill=green!8, minimum width=4.6cm] (app) at (3.0,-3.2)
+     {\textbf{ScanLedger app}\\[2pt]\footnotesize
+      checks the code, ignores repeats,\\ keeps one row per student};
+  \node[stepnote, anchor=west] at (-0.4,-4.3) {3. App records the attendance};
+  \draw[arrow] (10.3,-0.2) -- (10.3,-1.2) -- (3.0,-1.2) -- (app.north);
+
+  % 4. Outputs
+  \node[box, fill=orange!10, minimum width=4.6cm] (canvas) at (10.2,-2.7)
+     {\textbf{Canvas gradebook}\\[2pt]\footnotesize
+      ``Attendance Jan 11'': 1 point\\ for each scanned student};
+  \node[box, fill=gray!12, minimum width=4.6cm] (csv) at (10.2,-4.6)
+     {\textbf{CSV file}\\[2pt]\footnotesize
+      Student, ID, SIS User ID, \ldots\\ for import or archive};
+  \node[stepnote, anchor=west] at (7.9,-1.7) {4. Upload to Canvas or export};
+  \draw[arrow] (app.east) -- ++(0.6,0) |- node[above, pos=0.7, font=\scriptsize] {Upload} (canvas.west);
+  \draw[arrow] (app.east) -- ++(0.6,0) |- node[below, pos=0.7, font=\scriptsize] {Export} (csv.west);
+\end{tikzpicture}
+\caption{How ScanLedger works in class: students show their QR codes in a line, the
+instructor's phone scans them, and the validated attendance is uploaded to the
+attendance assignment in Canvas or exported as a CSV file.}
+\label{fig:flow}
+\end{figure}
+
+\subsection{Typical class-day workflow}
+\begin{enumerate}
+  \item \textbf{Before class.} In Canvas, create an assignment for the class day, for
+        example ``Attendance Jan 11'', with the number of points attendance is worth
+        (see Section~\ref{sec:canvas}).
+  \item \textbf{Open the app} and grant the camera permission. In \emph{Settings}
+        (gear icon) enter the assignment name and points, and any export options.
+  \item \textbf{Scan.} Each student shows their QR code and the instructor points the
+        phone at it. A beep and a ``Saved'' message confirm the scan. An invalid code
+        shows ``Invalid QR''; a student who was already scanned shows ``Already scanned''.
+  \item \textbf{Finish.} Either tap \textbf{Export CSV} to save a file, or tap
+        \textbf{Upload to Canvas} to post the grades directly.
+\end{enumerate}
+
+%--------------------------------------------------------------------
+\section{Preventing Check-In by Students Who Are Not Present}
+Attendance systems are only useful if students cannot mark themselves present from
+outside the room. ScanLedger addresses this with its design rather than with a
+student-side login:
+
+\begin{itemize}
+  \item \textbf{The instructor's device does the scanning.} There is no student-facing
+        app, link or web form through which a student could check in remotely. A scan
+        only happens when a student's code is physically placed in front of the
+        instructor's phone camera.
+  \item \textbf{The instructor sees who is scanned.} Because the scan is done in person,
+        the instructor can match the person to the code (for example by asking for
+        a student ID card next to the code if needed).
+  \item \textbf{Strict validation.} Only codes of the exact form
+        \texttt{Student,ID,SIS User ID} are accepted: exactly two commas, a non-empty
+        name and SIS User ID, and an ID that contains digits only. Anything else is
+        rejected, not logged, and does not beep.
+  \item \textbf{One entry per student.} Students are identified by their \texttt{ID}. A
+        repeat scan within a configurable time limit (default 4 hours) is ignored, and
+        the exported file and the Canvas upload contain each student at most once, so a
+        code cannot be used to inflate counts.
+  \item \textbf{No central submission to forge.} Grades are only produced from scans
+        recorded on the instructor's phone. The Canvas access token lives on that
+        device and is not shared with students.
+\end{itemize}
+
+\noindent These measures make remote self check-in impossible by construction, but
+they do not make fraud impossible; see Section~\ref{sec:limits} for the remaining
+risks, in particular shared or photographed QR codes.
+
+%--------------------------------------------------------------------
+\section{How It Works Technically}
+
+\subsection{Platform and libraries}
+ScanLedger is a single-activity Android application written in Kotlin
+(minimum Android 7.0, API 24). It uses:
+\begin{itemize}
+  \item \textbf{CameraX} for the camera preview and frame analysis.
+  \item \textbf{Google ML Kit Barcode Scanning}, restricted to QR codes, to decode frames
+        on the device (no network needed for scanning).
+  \item \textbf{AppCompat} dialogs and \texttt{SharedPreferences} for the user interface
+        and saved settings.
+  \item \textbf{HttpURLConnection} and \texttt{org.json} for the Canvas REST API.
+\end{itemize}
+
+\subsection{Components}
+\begin{table}[h]
+\centering
+\begin{tabular}{@{}p{0.34\linewidth}p{0.6\linewidth}@{}}
+\toprule
+\textbf{File} & \textbf{Responsibility}\\
+\midrule
+\texttt{MainActivity.kt} & Screen, camera and ML Kit pipeline, beep, Settings dialog,
+  export, autosave, quit prompt, Canvas dialogs\\
+\texttt{ScanStore.kt} & QR validation, working log, duplicate window, export column
+  logic, reset\\
+\texttt{CanvasClient.kt} & Canvas REST calls: find or create the assignment, post a
+  grade per student\\
+\texttt{activity\_main.xml} & Layout: header with Settings gear, camera preview (40\%),
+  scan list (60\%), Export and Upload buttons\\
+\bottomrule
+\end{tabular}
+\caption{Main source files.}
+\end{table}
+
+\subsection{Scan pipeline}
+Camera frames are analysed continuously. Each decoded QR string passes through
+\texttt{ScanStore.isValid}. A valid code is looked up by \texttt{ID} in an in-memory map
+of last-seen times; if the student was seen within the duplicate window, the scan is
+ignored, otherwise a row is appended to the working log and a beep plays.
+
+\subsection{Working log and persistence}
+Every accepted scan is appended immediately to a private CSV file
+(\texttt{scans.csv}) with the columns \texttt{timestamp,Student,ID,SIS User ID}. The
+duplicate map is rebuilt from this file at start-up, so duplicate suppression survives
+the app being closed and reopened. At start-up the app also removes invalid rows left by
+older versions. Backups are disabled so that stored data (including the Canvas token)
+is not copied to cloud backups.
+
+\subsection{Settings}
+All settings are stored in \texttt{SharedPreferences} and saved automatically when
+the Settings dialog closes, so they are restored the next time the app is opened.
+\begin{itemize}
+  \item \textbf{Export columns:} Section, assignment name, assignment points,
+        \emph{SIS Login ID} column, \emph{Timestamp} column.
+  \item \textbf{Scanning:} duplicate time limit (hours) and an optional duplicate sound.
+  \item \textbf{Autosave:} idle seconds before a backup is written.
+  \item \textbf{Reset} (clear scans and timers) is deliberately placed in a hidden
+        dialog opened by long-pressing the status line, behind a confirmation, so it
+        cannot be triggered accidentally.
+\end{itemize}
+
+\subsection{Autosave}
+A backup CSV is written 30 seconds (configurable) after the last scan and whenever the
+app leaves the screen, so data is not lost if the instructor closes the app or the phone
+sleeps. The file is
+\texttt{Downloads/ScanLedger/ScanLedger\_autosave\_<date>.csv} on Android 10 and newer
+(through MediaStore, no permission needed). One file per day is overwritten.
+
+%--------------------------------------------------------------------
+\section{Two Ways to Deliver the Attendance}\label{sec:canvas}
+
+\subsection{Option 1: CSV export}
+The \textbf{Export CSV} button opens Android's save dialog so the instructor can choose
+a file name and location. The file has one row per student (first scan kept) with
+\texttt{Student} always as the first column:
+\begin{lstlisting}
+Student,ID,SIS User ID,SIS Login ID,Section,Attendance Jan 11
+Alice Johnson,1234567,aj23876,aj23876,001,1
+Bob Smith,2345678,bs41230,bs41230,001,1
+\end{lstlisting}
+Optional columns are \texttt{SIS Login ID} (a copy of \texttt{SIS User ID}),
+\texttt{Section}, a column named after the assignment containing the points, and
+\texttt{Timestamp}. This layout follows the Canvas gradebook export, so the file can be
+imported through Canvas \emph{Grades $\rightarrow$ Actions $\rightarrow$ Import}.
+
+\subsection{Option 2: Direct upload to Canvas}
+The \textbf{Upload to Canvas} button posts the grades through the Canvas REST API.
+
+\paragraph{Create the attendance assignment first.}
+For each class day, the instructor should create an assignment in the Canvas course
+before the upload, for example ``Attendance Jan 11'', with the intended points and due
+date. The app uploads the grades into \emph{that} assignment, so each class day has its
+own assignment. The app looks for an assignment whose name matches exactly (ignoring
+upper/lower case). As a convenience, if none is found it creates a new gradebook-only
+assignment with that name and the given points, but creating it in Canvas first is
+recommended so that assignment groups, due dates and visibility are set as intended.
+
+\paragraph{Guided flow.}
+\begin{enumerate}
+  \item The instructor taps \textbf{Upload to Canvas} and enters, or checks,
+        the Canvas URL, Course ID, access token, assignment name and points
+        (remembered from the previous use).
+  \item A confirmation screen shows the values (with the token masked) and the number
+        of students to be graded, and asks ``Are these correct?''.
+  \item Only after the instructor confirms does the upload start. Progress is shown,
+        followed by a summary of how many students were graded and any failures.
+\end{enumerate}
+
+\paragraph{API calls.}
+\begin{lstlisting}
+GET  /api/v1/courses/:course_id/assignments?search_term=<name>
+POST /api/v1/courses/:course_id/assignments                 (only if not found)
+PUT  /api/v1/courses/:course_id/assignments/:id/submissions/sis_user_id:<SIS>
+     submission[posted_grade]=<points>
+\end{lstlisting}
+Students are addressed by their SIS User ID, which is in every QR code. Requests use a
+bearer access token. Network calls run on a background thread. Students that Canvas
+cannot find (for example, not enrolled in the course) are listed in the result summary.
+
+\subsection{Choosing between the two}
+\begin{center}
+\begin{tabular}{@{}p{0.2\linewidth}p{0.36\linewidth}p{0.36\linewidth}@{}}
+\toprule
+ & \textbf{CSV export} & \textbf{Canvas upload}\\
+\midrule
+Network & Not needed & Needed\\
+Credentials & None & Canvas access token\\
+Review before posting & Canvas import preview & Confirmation screen in the app\\
+Absent students & Not in file & Not touched (no grade)\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%--------------------------------------------------------------------
+\section{Limitations}\label{sec:limits}
+\begin{itemize}
+  \item \textbf{QR codes are static.} A student could send a photo or screenshot of their
+        code to a classmate who is present. The instructor's in-person scanning and
+        visual check reduce this, but the app does not itself verify who holds the code.
+  \item \textbf{No proof of location or time.} The app does not use GPS, Bluetooth or
+        network checks. Presence is assumed from the scan happening in front of the
+        instructor's phone.
+  \item \textbf{Access token handling.} The Canvas token is stored unencrypted in the
+        app's private storage. Anyone with access to the unlocked, rooted or compromised
+        phone could read it and change grades. Some institutions also disable personal
+        access tokens.
+  \item \textbf{Absent students receive no grade, not zero.} Students who are not
+        scanned are not uploaded; the instructor must set a default or missing-grade
+        policy in Canvas.
+  \item \textbf{Overwrites grades.} The upload replaces any existing grade of scanned
+        students on that assignment.
+  \item \textbf{QR format restrictions.} Names containing commas are rejected, and IDs
+        must be digits only.
+  \item \textbf{Single device, single instructor.} Scans live on one phone; multiple
+        scanners (for example several TAs) must export or upload separately.
+  \item \textbf{Not yet tested at scale.} There are no automated tests, and the Canvas
+        upload should be verified against a test course before real use.
+\end{itemize}
+
+%--------------------------------------------------------------------
+\section{Possible Future Improvements}
+\begin{itemize}
+  \item \textbf{Rotating or signed QR codes.} Codes that change per class day or include
+        a signature or timestamp would prevent reuse of screenshots.
+  \item \textbf{Student-side display app.} A small app that shows a short-lived, signed
+        code, replacing static printed codes.
+  \item \textbf{Roster verification.} Import the Canvas roster and flag scans of
+        students who are not enrolled, and list who is absent.
+  \item \textbf{Secure token storage.} Use Android Keystore or encrypted preferences,
+        or OAuth2 with short-lived tokens instead of a personal token.
+  \item \textbf{Explicit absent grades.} An option to post zero for enrolled students who
+        were not scanned.
+  \item \textbf{Multi-scanner support.} Merge logs from several devices, or sync through
+        a backend.
+  \item \textbf{Offline queue.} Retry the Canvas upload automatically when the network
+        returns.
+  \item \textbf{Automated tests.} Unit tests for validation, duplicate handling and CSV
+        generation, plus an instrumented test for the Canvas client with a mock server.
+  \item \textbf{Accessibility and localisation.} Larger-text support, screen-reader
+        labels and translated interface text.
+\end{itemize}
+
+\end{document}
