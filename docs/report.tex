@@ -39,7 +39,10 @@ ScanLedger is an Android application that records student attendance by scanning
 a QR code for each student with the instructor's phone. It rejects malformed codes,
 ignores repeated scans, and produces a gradebook-style CSV file that can be imported
 into Canvas LMS. It can also upload the attendance grades directly to a Canvas
-assignment through the Canvas REST API. This report describes the purpose of the app,
+assignment through the Canvas REST API. The instructor watches the scanning and sees
+each student's name and a running count on screen, which discourages students from
+showing the code of an absent classmate. Attendance can be taken by one line (preferred)
+or by two people scanning in parallel. This report describes the purpose of the app,
 how it is used in class, how it limits fraudulent check-ins, how it works internally,
 and its current limitations and possible improvements.
 \end{abstract}
@@ -62,6 +65,47 @@ recent scans on screen.
 
 %--------------------------------------------------------------------
 \section{How to Use It for Class Attendance}
+
+\subsection{Generating the student QR codes}\label{sec:generate}
+Each student needs a personal QR code. These can be produced for the whole class with a
+small Python script, for example the open-source
+\emph{Exam Seat Cards Generator} \cite{seatcards}
+(\url{https://github.com/kiat/Exam-Seat-Cards-Generator}). It reads a CSV list of students and
+creates a PDF with one printable card per student, showing a QR code and the student's
+name in large text. With its default option (\texttt{-{}-qr all}) the QR code contains exactly
+the text that ScanLedger expects, \texttt{Student,ID,SIS User ID}. The cards can be printed
+and handed out during the first class sessions, or the PDF can be shared with students
+so they can show the code on paper or on their own screen.
+
+\paragraph{Where the student data comes from.}
+The three values of each student (name, ID and SIS User ID) do not have to be typed in.
+They can be taken from a grade export of the learning management system, for example the
+Canvas gradebook export, which already contains the columns \texttt{Student}, \texttt{ID}
+and \texttt{SIS User ID}. A typical procedure is:
+\begin{enumerate}
+  \item In Canvas, export the gradebook as a CSV file (Grades $\rightarrow$ Export).
+  \item Keep only the student rows and the columns \texttt{Student}, \texttt{ID} and
+        \texttt{SIS User ID}. Remove the extra rows Canvas adds, such as the
+        ``Points Possible'' row and the test student.
+  \item Check the \texttt{Student} column. Canvas usually writes names as
+        ``Last, First''. Because ScanLedger separates the three values by commas, a name
+        must not contain a comma, otherwise ScanLedger rejects the scan. Only the comma has
+        to go: the order of the names does not matter to Canvas, which identifies students by
+        their ID or SIS User ID, not by name. ``First Last'' is recommended because it is the
+        quickest for the instructor to recognise on screen while scanning.
+  \item Run the script, for example:
+\begin{lstlisting}
+python seat_cards.py --input students.csv --output attendance_cards.pdf \
+       --title "Course name" --no-number
+\end{lstlisting}
+  \item Print the PDF (one card per student) and hand the cards out in the first class
+        sessions, or distribute the PDF to the students.
+\end{enumerate}
+The script detects the header names \texttt{Student}, \texttt{ID} and \texttt{SIS User ID}
+automatically and handles accented and international names, so the same CSV layout as the
+Canvas export can be used directly once the name format is adjusted. Since the codes are
+generated from the official roster, the values match what Canvas has for each student, which
+is what the Canvas upload uses to find the student (Section~\ref{sec:canvas}).
 
 \subsection{What each student's QR code contains}
 Each QR code holds one line of plain text with three comma-separated values:
@@ -165,14 +209,37 @@ attendance assignment in Canvas or exported as a CSV file.}
         enter the course name, assignment name and points (and, for Canvas, the Canvas URL, course ID
         and access token); the gear icon holds the app settings.
   \item \textbf{Scan.} Each student shows their QR code and the instructor points the
-        phone at it. A beep and a ``Saved'' message confirm the scan. An invalid code
+        phone at it. A beep and a ``Saved'' message with the student's name confirm the
+        scan, and a large counter next to the status line goes up by one. An invalid code
         shows ``Invalid QR''; a student who was already scanned shows ``Already scanned''.
+        The instructor watches the screen and the line while scanning
+        (Section~\ref{sec:preventing}).
   \item \textbf{Finish.} Either tap \textbf{Export CSV} to save a file, or tap
         \textbf{Upload to Canvas} to post the grades directly.
 \end{enumerate}
 
+\subsection{One line or two lines of students}\label{sec:parallel}
+\paragraph{Preferred: one line.}
+The recommended setup is a single line of students and one scanner, the instructor.
+With one line the instructor sees every student and every code in front of the camera,
+and can follow the names appearing on screen (Section~\ref{sec:preventing}). This is the
+best protection against one student showing another student's code.
+
+\paragraph{Faster option: two lines in parallel.}
+For large classes the line can be split in two, with two people scanning at the same time,
+for example the instructor and a TA, each with their own phone running ScanLedger.
+Each phone keeps its own list and counter. At the end, each person either exports a CSV
+file or uploads to Canvas from their own phone, using the \emph{same} assignment name
+and points in the Course settings on both phones. This is not a problem: the two uploads
+(or the two CSV imports) are simply \emph{merged on Canvas}, because each one only writes
+grades for the students that phone scanned, into the same attendance assignment for that
+class day. The second upload does not remove the grades posted by the first. If a student
+happens to be scanned on both phones, the same points are posted twice, which changes
+nothing. The trade-off is that the instructor can no longer watch every code, so two lines
+give a faster check-in but weaker supervision.
+
 %--------------------------------------------------------------------
-\section{Preventing Check-In by Students Who Are Not Present}
+\section{Preventing Check-In by Students Who Are Not Present}\label{sec:preventing}
 Attendance systems are only useful if students cannot mark themselves present from
 outside the room. ScanLedger addresses this with its design rather than with a
 student-side login:
@@ -182,9 +249,14 @@ student-side login:
         app, link or web form through which a student could check in remotely. A scan
         only happens when a student's code is physically placed in front of the
         instructor's phone camera.
-  \item \textbf{The instructor sees who is scanned.} Because the scan is done in person,
-        the instructor can match the person to the code (for example by asking for
-        a student ID card next to the code if needed).
+  \item \textbf{The instructor monitors the scanning.} The instructor stands at the
+        scanner, watches the line, and sees on the screen the name of each student as the
+        code is accepted (``Saved: Alice Johnson, \ldots''), together with the list of
+        recent scans and the running counter. If the person in front of the camera is not
+        the student named on the screen, for example a student holding up the QR code of an
+        absent friend, the instructor sees the mismatch immediately and can refuse the
+        scan or ask for a student ID card. This works best with one line, where the
+        instructor can see all students (Section~\ref{sec:parallel}).
   \item \textbf{Strict validation.} Only codes of the exact form
         \texttt{Student,ID,SIS User ID} are accepted: exactly two commas, a non-empty
         name and SIS User ID, and an ID that contains digits only. Anything else is
@@ -198,9 +270,10 @@ student-side login:
         device and is not shared with students.
 \end{itemize}
 
-\noindent These measures make remote self check-in impossible by construction, but
-they do not make fraud impossible; see Section~\ref{sec:limits} for the remaining
-risks, in particular shared or photographed QR codes.
+\noindent These measures make remote self check-in impossible by construction, and the
+instructor's supervision makes showing another student's code visible, but they do not
+make fraud impossible; see Section~\ref{sec:limits} for the remaining risks, in particular
+shared or photographed QR codes when supervision is weak.
 
 %--------------------------------------------------------------------
 \section{How It Works Technically}
@@ -224,8 +297,8 @@ ScanLedger is a single-activity Android application written in Kotlin
 \toprule
 \textbf{File} & \textbf{Responsibility}\\
 \midrule
-\texttt{MainActivity.kt} & Screen, camera and ML Kit pipeline, beep, Course and app settings
-  dialogs, export, autosave, quit prompt, Canvas dialogs\\
+\texttt{MainActivity.kt} & Screen, camera and ML Kit pipeline, beep, scan counter, Course and app
+  settings dialogs, export, autosave, quit prompt, Canvas dialogs\\
 \texttt{ScanStore.kt} & QR validation, working log, duplicate window, export column
   logic, reset\\
 \texttt{CanvasClient.kt} & Canvas REST calls: find or create the assignment, post a
@@ -242,6 +315,14 @@ Camera frames are analysed continuously. Each decoded QR string passes through
 \texttt{ScanStore.isValid}. A valid code is looked up by \texttt{ID} in an in-memory map
 of last-seen times; if the student was seen within the duplicate window, the scan is
 ignored, otherwise a row is appended to the working log and a beep plays.
+
+\subsection{Instructor feedback and scan counter}
+After every scan the status line shows the result: ``Saved'' with the student's name,
+``Already scanned'', or ``Invalid QR''. A list of the latest 50 scans stays on screen,
+and a large green counter next to the status line shows how many \emph{different}
+students have been scanned. The counter is computed from the working log (each student
+once), so it matches what will be exported or uploaded, survives the app being reopened,
+and returns to zero after a reset.
 
 \subsection{Working log and persistence}
 Every accepted scan is appended immediately to a private CSV file
@@ -327,6 +408,11 @@ Students are addressed by their SIS User ID, which is in every QR code. Requests
 bearer access token. Network calls run on a background thread. Students that Canvas
 cannot find (for example, not enrolled in the course) are listed in the result summary.
 
+\paragraph{Two scanners.}
+When two people scan in parallel (Section~\ref{sec:parallel}), each phone uploads only its
+own students to the same Canvas assignment, so the grades are merged in the gradebook. With
+the CSV option, the two files are imported one after the other for the same assignment.
+
 \subsection{Choosing between the two}
 \begin{center}
 \begin{tabular}{@{}p{0.2\linewidth}p{0.36\linewidth}p{0.36\linewidth}@{}}
@@ -345,8 +431,12 @@ Absent students & Not in file & Not touched (no grade)\\
 \section{Limitations}\label{sec:limits}
 \begin{itemize}
   \item \textbf{QR codes are static.} A student could send a photo or screenshot of their
-        code to a classmate who is present. The instructor's in-person scanning and
-        visual check reduce this, but the app does not itself verify who holds the code.
+        code to a classmate who is present. The instructor's monitoring, seeing the name on
+        screen and the person holding the code, reduces this, but the app does not itself
+        verify who holds the code. Protection depends on the instructor actually watching.
+  \item \textbf{Two lines weaken supervision.} Scanning with two people in parallel is
+        faster but the instructor cannot watch both lines, so showing another student's
+        code is easier to miss. One line is preferred.
   \item \textbf{No proof of location or time.} The app does not use GPS, Bluetooth or
         network checks. Presence is assumed from the scan happening in front of the
         instructor's phone.
@@ -361,8 +451,11 @@ Absent students & Not in file & Not touched (no grade)\\
         students on that assignment.
   \item \textbf{QR format restrictions.} Names containing commas are rejected, and IDs
         must be digits only.
-  \item \textbf{Single device, single instructor.} Scans live on one phone; multiple
-        scanners (for example several TAs) must export or upload separately.
+  \item \textbf{Scanners are independent.} Each phone has its own list, counter and
+        duplicate check, so the app does not notice that the same student was scanned on
+        two phones. This is harmless for grading (the same points are posted twice), but the
+        on-screen counters of two phones do not add up to a class total, and both phones need
+        the same assignment name and points.
   \item \textbf{Not yet tested at scale.} There are no automated tests, and the Canvas
         upload should be verified against a test course before real use.
 \end{itemize}
@@ -380,8 +473,9 @@ Absent students & Not in file & Not touched (no grade)\\
         or OAuth2 with short-lived tokens instead of a personal token.
   \item \textbf{Explicit absent grades.} An option to post zero for enrolled students who
         were not scanned.
-  \item \textbf{Multi-scanner support.} Merge logs from several devices, or sync through
-        a backend.
+  \item \textbf{Multi-scanner support.} Sync several phones through a backend, so duplicate
+        detection and a combined counter work across scanners instead of relying on the
+        merge in Canvas.
   \item \textbf{Offline queue.} Retry the Canvas upload automatically when the network
         returns.
   \item \textbf{Automated tests.} Unit tests for validation, duplicate handling and CSV
@@ -389,5 +483,10 @@ Absent students & Not in file & Not touched (no grade)\\
   \item \textbf{Accessibility and localisation.} Larger-text support, screen-reader
         labels and translated interface text.
 \end{itemize}
+
+\begin{thebibliography}{9}
+\bibitem{seatcards} \emph{Exam Seat Cards Generator} (Student Cards Generator),
+GitHub repository, \url{https://github.com/kiat/Exam-Seat-Cards-Generator}.
+\end{thebibliography}
 
 \end{document}
