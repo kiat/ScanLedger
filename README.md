@@ -14,8 +14,8 @@ An Android app that scans QR codes with the phone camera, reads student details 
 - **Upload to Canvas**: the **Upload to Canvas** button posts the assignment grade for every scanned student straight to your Canvas course through the Canvas REST API (CSV export still works as before). See below.
 - **Autosave**: a backup CSV (same columns as the export) is written automatically after the idle time set in Settings (default 30 seconds) and whenever the app leaves the screen (closed, backgrounded or screen off). It goes to `Downloads/ScanLedger/ScanLedger_autosave_<yyyyMMdd>.csv` on Android 10+ (no permission needed), or `Android/data/com.qrscanlogger.app/files/autosave/` on older versions. One file per day is overwritten, never duplicated. Autosave doesn't replace Export: the quit prompt still appears for scans you haven't exported. Scans themselves are saved to the working log immediately.
 - **Save prompt on quit**: pressing Back with unexported scans asks whether to save first.
-- **Settings** (gear icon, top right): section, assignment and points, SIS Login ID, timestamp, duplicate time limit, duplicate sound and reset.
-- **Reset** (in Settings): clears all scans and duplicate timers, behind a confirmation so it can't be hit by accident.
+- **Settings** (gear icon, top right): section, assignment and points, SIS Login ID, timestamp, duplicate time limit, and duplicate sound.
+- **Reset** (hidden: long-press the status line): clears all scans and duplicate timers, behind a confirmation so it can't be hit by accident.
 
 ### Export columns
 
@@ -52,7 +52,7 @@ The internal working log (`scans.csv`) has an extra leading `timestamp` column (
 ## Using the app
 
 1. Open **ScanLedger** and grant the camera permission.
-2. Point the camera at a QR code in the camera preview (about the top 30% of the flexible screen area; the scan list below it takes about 70%). A beep and "Saved: <code text>" confirm it was logged; an invalid code shows "Invalid QR" instead. The latest 50 scans are listed on screen.
+2. Point the camera at a QR code in the camera preview (about the top 40% of the flexible screen area; the scan list below it takes about 60%). A beep and "Saved: <code text>" confirm it was logged; an invalid code shows "Invalid QR" instead. The latest 50 scans are listed on screen.
 3. Scanning the same code again within the duplicate window shows "Already scanned" and does nothing.
 4. Tap **Export CSV**. Enter a file name and location in the system dialog (default `scans_<date>_<time>.csv`).
 5. Press **Back** to quit. If there are scans you haven't exported since the last export, you are asked:
@@ -62,9 +62,9 @@ The internal working log (`scans.csv`) has an extra leading `timestamp` column (
 
    If saving fails or you cancel the name dialog, the app stays open. Swiping the app away from recent apps does not show this prompt.
 
-### Settings and reset
+### Settings
 
-Tap the **gear icon** at the top right of the main screen to open the **Settings** dialog, then change what you need and tap **Done** (or press Back or tap outside the dialog). Every setting is saved automatically when the dialog closes and is restored the next time the app opens. The Reset button is inside the dialog. Settings are read at export time and are read at export time, so they affect the next export, including scans already made.
+Tap the **gear icon** at the top right of the main screen to open the **Settings** dialog, then change what you need and tap **Done** (or press Back or tap outside the dialog). Every setting is saved automatically when the dialog closes and is restored the next time the app opens. Settings are read at export time and are read at export time, so they affect the next export, including scans already made.
 
 The dialog is grouped into sections, and every setting has a bold title with a one-line explanation:
 
@@ -82,11 +82,11 @@ The dialog is grouped into sections, and every setting has a bold title with a o
 **Autosave**
 - **Autosave after no activity (seconds)** (default `30`): saves a backup CSV this many seconds after the last scan. `0` = no idle autosave; the app still autosaves whenever it leaves the screen.
 
-**Canvas upload**
-- **Canvas URL**, **Course ID** and **Access token**: see "Upload to Canvas" below. The assignment name and points from the export settings are reused.
+The Canvas upload details are **not** in Settings. They are asked for when you tap **Upload to Canvas** (see below).
 
-**Data**
-- **Reset**: after a confirmation, deletes all recorded scans (leaving only the CSV header), clears the on-screen list and restarts every duplicate timer. **Export first if you need the data.**
+### Hidden options and reset
+
+**Long-press the status line** (the bold text under the camera preview) to open the hidden options dialog. It holds **Reset (clear scans & timers)**: after a further confirmation it deletes all recorded scans (leaving only the CSV header), clears the on-screen list and restarts every duplicate timer. It is hidden so it can't be hit by accident. **Export first if you need the data.**
 
 ## Where the working CSV is stored
 
@@ -102,13 +102,16 @@ No storage permission is needed. This folder is deleted when the app is uninstal
 
 Besides the CSV export, the app can send attendance straight to the Canvas gradebook.
 
-**One-time setup** (gear icon → Settings):
-1. **Canvas URL**: your school's Canvas address, e.g. `https://school.instructure.com`.
-2. **Course ID**: the number in your course URL (`.../courses/1234567`).
-3. **Access token**: in Canvas go to Account → Settings → *New Access Token*, and paste it. Some institutions disable personal tokens; ask your Canvas admin if the option is missing.
-4. Fill in **Assignment name** (e.g. `Attendance Jan 11`) and **Assignment points** (e.g. `1`).
+**How it works**: scan students, then tap **Upload to Canvas**.
+1. **Enter the details** in the dialog that opens (they are remembered from last time, so you normally only check them):
+   - **Canvas URL**: your school's Canvas address, e.g. `https://school.instructure.com`.
+   - **Course ID**: the number in your course URL (`.../courses/1234567`).
+   - **Access token**: in Canvas go to Account → Settings → *New Access Token*, and paste it. Some institutions disable personal tokens; ask your Canvas admin if the option is missing.
+   - **Assignment name** (e.g. `Attendance Jan 11`) and **Assignment points** (e.g. `1`). These are the same two values used by the CSV export, so changing them here changes them in Settings too.
+   Tap **Next**. Missing fields are listed and the dialog stays open.
+2. **Confirm**: a summary shows the URL, course, assignment, points, the last 4 characters of the token and how many students will be graded. Tap **Upload** if correct, **No, edit** to go back, or **Cancel**.
+3. **Upload** runs, with progress on screen, then a result summary.
 
-**Upload**: scan students, then tap **Upload to Canvas** and confirm.
 - The app looks for an assignment with that exact name in the course (case-insensitive). If none exists it creates one (points possible = your points, published, no submission type).
 - Each unique scanned student is graded with the points value, identified by their **SIS User ID** (`sis_user_id:<value>`). Existing grades for those students on that assignment are overwritten.
 - A summary shows how many were graded and lists any students Canvas could not find or update (e.g. SIS User ID not in the course). Students who weren't scanned are not touched, so absent students get no grade rather than 0.

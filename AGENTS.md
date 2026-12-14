@@ -10,7 +10,7 @@ An Android app (Kotlin, single activity) that scans student QR codes, logs atten
 
 | Path | Role |
 |------|------|
-| `app/src/main/java/com/qrscanlogger/app/MainActivity.kt` | UI, camera/ML Kit scanning, export, autosave, Settings dialog, Canvas upload button, quit prompt |
+| `app/src/main/java/com/qrscanlogger/app/MainActivity.kt` | UI, camera/ML Kit scanning, export, autosave, Settings dialog, Canvas upload dialogs (enter details, then confirm), quit prompt |
 | `app/src/main/java/com/qrscanlogger/app/ScanStore.kt` | QR validation, working-log CSV, duplicate window, export columns, reset |
 | `app/src/main/java/com/qrscanlogger/app/CanvasClient.kt` | Canvas REST calls (find/create assignment, post grades) |
 | `app/src/main/res/layout/activity_main.xml` | Main screen layout |
@@ -38,7 +38,7 @@ JAVA_HOME=/path/to/jdk21 ./gradlew clean assembleDebug  # clean build
 5. **Startup cleanup** drops invalid rows from older versions. Keep it when changing the log format, and migrate older headers rather than discarding data.
 6. **Settings** live in `SharedPreferences("settings")`. Every setting in the dialog needs a bold title plus a one-line explanation, and is documented in the README.
 7. **Autosave** must not clear the `unsaved` flag. Only the user's own Export does.
-8. **Canvas**: network calls run off the main thread. Students are addressed as `sis_user_id:<value>`. The access token is stored only in private prefs and must never be logged, put in URLs, or committed. Keep `allowBackup="false"`.
+8. **Canvas**: its settings live in the Upload to Canvas dialog, not the Settings dialog, and the user must confirm them before anything is sent. Network calls run off the main thread. Students are addressed as `sis_user_id:<value>`. The access token is stored only in private prefs and must never be logged, put in URLs, or committed. Keep `allowBackup="false"`.
 
 ## Working conventions
 
