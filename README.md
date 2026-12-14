@@ -1,6 +1,6 @@
 # ScanLedger
 
-An Android app that scans QR codes with the phone camera, reads student details from each code, exports a gradebook-style CSV (one row per student), and ignores repeat scans within a configurable time window.
+A mobile app, currently implemented for **Android only** (an iOS version for iPhone is planned), that scans QR codes with the phone camera, reads student details from each code, exports a gradebook-style CSV (one row per student), and ignores repeat scans within a configurable time window.
 
 ## Features
 

@@ -26,8 +26,8 @@
 }
 \setlist{itemsep=2pt, topsep=4pt}
 
-\title{ScanLedger: Classroom Attendance with QR Codes\\[2pt]
-\large Design, Implementation and Canvas Integration}
+\title{ScanLedger: Scalable Attendance with Verified Physical Presence\\[2pt]
+\large Instructor-Scanned QR Codes with Canvas Integration}
 \author{Project report}
 \date{\today}
 
@@ -35,18 +35,26 @@
 \maketitle
 
 \begin{abstract}
-ScanLedger is an Android application that records student attendance by scanning
-a QR code for each student with the instructor's phone. It rejects malformed codes,
-ignores repeated scans, and produces a gradebook-style CSV file that can be imported
-into Canvas LMS. It can also upload the attendance grades directly to a Canvas
-assignment through the Canvas REST API. The instructor watches the scanning and sees
-each student's name and a running count on screen, which discourages students from
-showing the code of an absent classmate. Attendance can be taken by one line (preferred)
-or by two people scanning in parallel. This report describes the purpose of the app,
-how it is used in class, how it limits fraudulent check-ins, how it works internally,
-and its current limitations and possible improvements.
+Taking attendance in a large class is either slow, as with the Canvas attendance tool or paper
+sign-in sheets, or unreliable, as with apps and polls that students answer on their own
+devices, where a student outside the classroom can make themselves present. ScanLedger is a
+mobile app, currently implemented for Android and planned for iOS (iPhone), that addresses
+both problems. Each student has a personal QR code,
+which can be generated for the whole class from a Canvas grade export, and the instructor
+(or a TA) scans it with the phone camera. Because the scan happens in the room and in front of
+a supervisor who sees the student's name and a running count on screen, a check-in requires
+physical presence, and a scan takes about a second so the approach scales to large classes.
+For speed, the line can be split between two scanners working in parallel, with one line
+preferred for better supervision. The app rejects malformed codes, ignores repeated scans, and
+keeps one entry per student. The attendance is either exported as a gradebook-style CSV file or
+uploaded directly to the attendance assignment of the class day in Canvas through the Canvas
+REST API; uploads from two scanners are merged in the gradebook. This report reviews related
+systems and their limitations, explains how the app is used and how it limits fraudulent
+check-ins, describes its implementation, and discusses its limitations and possible
+improvements.
 \end{abstract}
 
+\setcounter{tocdepth}{1}
 \tableofcontents
 \newpage
 
@@ -62,6 +70,64 @@ a CSV file.
 The app is built for large classes where speed matters. It scans continuously (no
 button press per student), plays a beep for each accepted student, and shows the most
 recent scans on screen.
+
+\subsection{Related systems and their limitations}\label{sec:related}
+Several tools are commonly used to take attendance. Their capabilities differ by
+institution and version, so the points below describe the typical way each approach is
+used for attendance.
+
+\paragraph{Attendance tool in Canvas.}
+Canvas offers an attendance (roll call) tool in which the instructor marks each student
+as present, absent or late, usually from a list or a seating chart. It works well for small
+classes. In a large class it is very time-consuming: every student has to be found and marked
+one by one, which takes a large share of the class period and makes it easy to make mistakes.
+It also needs the instructor to recognise every student by name or by face.
+
+\paragraph{Polling and attendance apps on the students' own devices.}
+UT Instapoll \cite{instapoll} is a free ``student response system'' provided by the
+University of Texas at Austin for students and faculty. Teachers install it in their Canvas
+course from the UT Canvas App Store and use it to give in-class polls, grade them, and take
+attendance.
+Tools of this kind, for example the UT Austin mobile app and UT Instapoll when they are used to
+take attendance, let students register their own presence from their phone or laptop, for
+example by answering a question or entering a code during class. These are fast and scale to
+large classes, but they have a basic weakness: \emph{the check-in happens on the student's own
+device}. A student who is not in the classroom can make themselves present, for example by
+answering from outside the room, from home or by using a code or answer passed on by a friend
+in class. Additional checks such as time windows, one-time codes or location are only partial
+protections, because a code can be forwarded and a phone's location can be unreliable or faked.
+These tools therefore record that \emph{someone with the student's account} responded, not that
+the student was \emph{physically present}.
+
+\paragraph{Paper sign-in sheets and manual roll call.}
+Passing around a sheet or calling names is simple and does not need technology, but in
+a large class it is slow, signatures can be forged for absent friends, and the paper
+list still has to be typed into the learning management system.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{@{}p{0.27\linewidth}p{0.17\linewidth}p{0.21\linewidth}p{0.25\linewidth}@{}}
+\toprule
+\textbf{Approach} & \textbf{Fast for large classes} & \textbf{Proves physical presence} & \textbf{Grades to Canvas}\\
+\midrule
+Canvas attendance tool & No & Yes, if the instructor knows each student & Yes\\
+Student-device apps and polls (phone or laptop) & Yes & No: can be done remotely & Usually yes\\
+Paper sign-in or roll call & No & Weak (forgeable) & Manual typing\\
+ScanLedger (instructor scans) & Yes & Yes, under instructor supervision & Yes (upload or CSV)\\
+\bottomrule
+\end{tabular}
+\caption{Comparison of attendance approaches. The ratings are general characteristics of
+each approach, not a test of a particular product.}
+\end{table}
+
+\paragraph{The need for a new app.}
+What is missing is an approach that (i) checks the \emph{real physical presence} of each
+student, and (ii) still \emph{scales to large classes}. Systems that run on the student's
+device scale but cannot prove presence; systems that rely on the instructor marking names prove
+presence but do not scale. ScanLedger combines the two: the \emph{instructor} (or a TA) scans a
+personal QR code in front of the camera, so a check-in can only happen in the room and in
+front of a supervisor, while a scan takes about a second per student and the result goes
+straight to the Canvas gradebook.
 
 %--------------------------------------------------------------------
 \section{How to Use It for Class Attendance}
@@ -279,8 +345,10 @@ shared or photographed QR codes when supervision is weak.
 \section{How It Works Technically}
 
 \subsection{Platform and libraries}
-ScanLedger is a single-activity Android application written in Kotlin
-(minimum Android 7.0, API 24). It uses:
+ScanLedger is a mobile app. The current implementation is for \textbf{Android only}: a
+single-activity application written in Kotlin (minimum Android 7.0, API 24). An iOS version
+for Apple iPhone users is planned for the future (Section~\ref{sec:future}); the instructor
+needs an Android phone until then. The Android version uses:
 \begin{itemize}
   \item \textbf{CameraX} for the camera preview and frame analysis.
   \item \textbf{Google ML Kit Barcode Scanning}, restricted to QR codes, to decode frames
@@ -449,6 +517,8 @@ Absent students & Not in file & Not touched (no grade)\\
         policy in Canvas.
   \item \textbf{Overwrites grades.} The upload replaces any existing grade of scanned
         students on that assignment.
+  \item \textbf{Android only for now.} The app is currently available only for Android
+        phones. Instructors with an iPhone cannot use it until the iOS version exists.
   \item \textbf{QR format restrictions.} Names containing commas are rejected, and IDs
         must be digits only.
   \item \textbf{Scanners are independent.} Each phone has its own list, counter and
@@ -461,8 +531,13 @@ Absent students & Not in file & Not touched (no grade)\\
 \end{itemize}
 
 %--------------------------------------------------------------------
-\section{Possible Future Improvements}
+\section{Possible Future Improvements}\label{sec:future}
 \begin{itemize}
+  \item \textbf{iOS version for iPhone.} ScanLedger currently runs on Android only. An iOS app
+        with the same features (QR scanning with the iPhone camera, the same validation, CSV
+        export and Canvas upload) would let instructors and TAs with iPhones use it, and would let
+        a mixed team of Android and iPhone scanners work on the same class, since uploads from
+        several scanners are merged in the Canvas gradebook.
   \item \textbf{Rotating or signed QR codes.} Codes that change per class day or include
         a signature or timestamp would prevent reuse of screenshots.
   \item \textbf{Student-side display app.} A small app that shows a short-lived, signed
@@ -487,6 +562,8 @@ Absent students & Not in file & Not touched (no grade)\\
 \begin{thebibliography}{9}
 \bibitem{seatcards} \emph{Exam Seat Cards Generator} (Student Cards Generator),
 GitHub repository, \url{https://github.com/kiat/Exam-Seat-Cards-Generator}.
+\bibitem{instapoll} UT Instapoll, University of Texas at Austin,
+\url{https://polls.la.utexas.edu/} (accessed December 2026).
 \end{thebibliography}
 
 \end{document}
