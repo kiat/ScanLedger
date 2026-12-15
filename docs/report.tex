@@ -489,6 +489,116 @@ The central question for every method is the same: \emph{what is being proved?} 
 methods prove that \emph{a device or an account} responded at the right time or place. The
 goal of attendance is to prove that \emph{the student, a person} was in the room.
 
+\subsection{Automated attendance systems in the literature}\label{sec:lit}
+The AttendEase paper \cite{attendease} contains a review of earlier automated attendance
+systems, which is a convenient overview of the research literature. This subsection summarises that
+review (the cited works were not read in full here; their descriptions are taken from the
+review), compares each family of systems with ScanLedger, and then draws the trade-offs together.
+
+\paragraph{RFID cards.}
+Kassem et al. \cite{kassem} built a classical attendance system with personal RFID cards, and
+Kurniali and Mayliana \cite{kurniali} connected RFID readers to a web-based information system for
+data analysis and reports. According to the review, both automate recording but remain vulnerable to
+\emph{card passing} (a student scans absent friends' cards) and require investment in readers and
+the infrastructure to connect them.
+
+\emph{Compared with ScanLedger.} ScanLedger's printed code card is also a personal credential that
+can in principle be passed to someone else, so this weakness is shared. The difference is who
+operates the reader: an RFID reader is typically unattended at a door, whereas ScanLedger's
+reader is a person with a phone who sees the student and the name on screen. ScanLedger also
+needs no readers or wiring, only the instructor's phone and printed cards.
+
+\paragraph{Biometric systems.}
+Osasuyi et al. \cite{osasuyi} present a fingerprint-based system that guarantees personal
+authentication, and Smitha et al., as described in the review \cite{attendease}, use face
+recognition with static cameras in the room. The review states that such systems achieve high
+security and practically eliminate proxy registration, but have high equipment costs, queues at
+classroom entrances for large student flows, a need for substantial computing resources, and
+strict legal requirements (for example GDPR) when sensitive personal data is stored.
+
+\emph{Compared with ScanLedger.} This is the one family that can verify the \emph{person}
+automatically, so if the equipment, legal clearance and entrance capacity are available it gives
+stronger identity assurance than a human glancing at a screen. ScanLedger instead relies on human
+recognition of the person plus the name shown on the screen. In exchange it has no special
+hardware, stores no biometric data, has no legal burden of that kind, and its line moves at the
+speed of a scan rather than a sensor read.
+
+\paragraph{QR codes scanned by students.}
+Masalha and Hirzallah \cite{masalha} show that having students scan a unique QR code for each
+class drastically reduces check-in time and simplifies processing for the teacher. The review
+notes the main weakness of these early systems: the code can be photographed and sent to a student
+outside the hall.
+
+\emph{Compared with ScanLedger.} ScanLedger reverses the direction. The code is \emph{personal}
+(one per student) and is shown \emph{to the instructor}, instead of one shared per-class code
+that students scan on their own phones. There is therefore no class-wide code to photograph and
+forward; a forwarded photo of a personal code only helps if the instructor accepts the scan without
+looking at who presents it.
+
+\paragraph{QR codes combined with geolocation.}
+Taju et al. \cite{taju} and Gangurde et al. \cite{gangurde} combine QR scanning with real-time
+device location, to reject check-ins from outside the room.
+
+\emph{Compared with ScanLedger.} This closes the simplest remote-photo attack but, as discussed for
+AttendEase (Section~\ref{sec:attendease}), proves only that a \emph{phone} is near the room: GPS is
+imprecise indoors, can be spoofed, and the check requires students' phones, permissions and
+connectivity, with the privacy cost of location data. ScanLedger needs none of these.
+
+\paragraph{Geofencing.}
+Muthulakshmi et al. \cite{muthulakshmi} use a virtual geographic zone around the classroom, which
+according to the review significantly reduces unlawful registration outside the perimeter.
+
+\emph{Compared with ScanLedger.} A perimeter reduces, but does not remove, the risk: a student in
+a corridor, a neighbouring room or just outside the building can fall inside a loose zone, and
+location can be faked. ScanLedger's check is not a zone: the person has to be in front of the
+supervisor.
+
+\paragraph{Trade-offs side by side.}
+\begin{table}[h]
+\centering
+\footnotesize
+\begin{tabular}{@{}p{0.16\linewidth}p{0.17\linewidth}p{0.17\linewidth}p{0.26\linewidth}p{0.16\linewidth}@{}}
+\toprule
+\textbf{Approach} & \textbf{Special hardware} & \textbf{Student phone needed} & \textbf{Main weakness} & \textbf{Privacy burden}\\
+\midrule
+RFID cards & Readers and infrastructure & No & Card passing; unattended reader & Low\\
+Fingerprint or face recognition & Scanners or cameras, computing & No & Cost, entrance queues, legal limits & High (biometric data)\\
+Class-wide QR scanned by students & None & Yes & Photo of the code sent outside & Low\\
+QR with geolocation or geofencing & None & Yes, with location permission & GPS error indoors; spoofing; perimeter only & Medium (location)\\
+\textbf{ScanLedger} & \textbf{None (instructor's phone)} & \textbf{No (printed card)} & \textbf{Card passing if the instructor is not watching; instructor time} & \textbf{Low (no location, no biometrics)}\\
+\bottomrule
+\end{tabular}
+\caption{Trade-offs of automated attendance approaches from the literature review, compared with ScanLedger.}
+\end{table}
+
+\paragraph{Why ScanLedger is still the better approach given all of these trade-offs.}
+Each earlier approach buys protection by paying in a different currency: hardware and unattended
+readers (RFID), equipment, queues and sensitive data (biometrics), reliance on every student's
+phone and a shared code (class-wide QR), or location data and imprecise perimeters
+(geolocation and geofencing). ScanLedger takes a different path and gets a comparable guarantee at
+lower cost:
+\begin{itemize}
+  \item \textbf{It targets the weakness the others leave open.} Passing a card, forwarding a
+        photo and faking a location all work when nobody looks at the person. A supervisor at a
+        personal-code scanner who sees the person and the name makes each of these visible
+        immediately.
+  \item \textbf{No special hardware and no student devices.} Unlike RFID and biometrics it needs
+        no readers, cameras or sensors, and unlike the QR and geolocation systems it needs no
+        phone, battery, permission or network from the student.
+  \item \textbf{Low privacy and legal burden.} It stores only name, ID and SIS User ID that the
+        instructor already has in Canvas, with no biometrics and no location tracking.
+  \item \textbf{It scales without a queue of sensors or a server.} A scan is a quick camera read,
+        the line can be split between two scanners, and there is no cloud back end to overload.
+  \item \textbf{It fits the existing workflow.} Codes come from the Canvas roster and grades go
+        straight to the Canvas assignment or a CSV file.
+\end{itemize}
+In fairness, ScanLedger is not strictly better on every axis. Biometric systems give stronger
+automatic identity assurance, and phone-based systems need no instructor time per student. ScanLedger
+also still has the card-passing weakness of RFID and relies on the instructor actually watching.
+Taking all trade-offs together, however, it gives the best balance of physical-presence assurance,
+low cost, low privacy burden and scalability for large lecture classes, which is the problem this
+report addresses.
+
 \subsection{Attendance and polling tools in the learning management system}
 \paragraph{Attendance tool in Canvas.}
 Canvas offers an attendance (roll call) tool in which the instructor marks each student
@@ -864,6 +974,24 @@ classrooms} (2014), \url{https://www.stanforddaily.com/2014/11/30/only-a-click-a
 \url{https://www.avnetwork.com/news/gps-to-track-student-attendance-inside-higher-ed}.
 \bibitem{uea-fraud} \emph{Fraud Mitigation in Attendance Monitoring Systems}, University of East Anglia
 repository, \url{https://ueaeprints.uea.ac.uk/93712/1/Paper_104_Fraud_Mitigation_in_Attendance_Monitoring_Systems.pdf}.
+\bibitem{kassem} A.~Kassem, M.~Hamad, Z.~Chalhoub and S.~El Dahdaah, ``An RFID attendance and monitoring
+system for university applications,'' 17th IEEE International Conference on Electronics, Circuits and
+Systems (ICECS), pp.~851--854, 2010.
+\bibitem{kurniali} S.~Kurniali and Mayliana, ``The development of a web-based attendance system with RFID
+for higher education institutions in Binus University,'' EPJ Web of Conferences, vol.~68, 00038, 2014.
+\bibitem{osasuyi} O.~Osasuyi, E.~Oghogho and N.~Ihedi-Okonkwo, ``Design and implementation of a
+fingerprint-based attendance management system,'' NIPES Journal of Science and Technology Research,
+vol.~2, no.~2, 2020.
+\bibitem{masalha} F.~Masalha and N.~Hirzallah, ``A student's attendance system using QR code,''
+International Journal of Advanced Computer Science and Applications, vol.~5, no.~3, 2014.
+\bibitem{taju} S.~Taju, Y.~Mamahit and J.~Pongantung, ``Implementing QR code and geolocation
+technologies for the student attendance system,'' CogITo Smart Journal, vol.~10, no.~1, pp.~221--232, 2024.
+\bibitem{gangurde} H.~Gangurde, R.~Dubhalkar, O.~Ahire and P.~Borse, ``Enhancing attendance accuracy with
+QR code and real-time location tracking,'' International Journal of Advances in Engineering and
+Management (IJAEM), vol.~7, no.~2, pp.~480--483, 2025.
+\bibitem{muthulakshmi} M.~Muthulakshmi, P.~Saravanan, M.~Srihari and P.~Shunmugapandian, ``Smart QR code
+and geo-fenced attendance system,'' International Journal of Scientific Research \& Engineering
+Trends, vol.~12, no.~2, 2025.
 \end{thebibliography}
 
 \end{document}
