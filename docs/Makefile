@@ -1,4 +1,4 @@
-# Builds docs/report.pdf from report.tex with pdflatex (run twice for the table of contents).
+# Builds docs/report.pdf from report.tex with pdflatex (run three times so references and the table of contents settle).
 TEX = report
 
 .PHONY: all pdf clean distclean
@@ -6,6 +6,7 @@ TEX = report
 all: pdf
 
 pdf:
+	pdflatex -interaction=nonstopmode -halt-on-error $(TEX).tex
 	pdflatex -interaction=nonstopmode -halt-on-error $(TEX).tex
 	pdflatex -interaction=nonstopmode -halt-on-error $(TEX).tex
 
