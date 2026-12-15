@@ -48,9 +48,9 @@ For speed, the line can be split between two scanners working in parallel, with 
 preferred for better supervision. The app rejects malformed codes, ignores repeated scans, and
 keeps one entry per student. The attendance is either exported as a gradebook-style CSV file or
 uploaded directly to the attendance assignment of the class day in Canvas through the Canvas
-REST API; uploads from two scanners are merged in the gradebook. This report reviews related
-systems and their limitations, explains how the app is used and how it limits fraudulent
-check-ins, describes its implementation, and discusses its limitations and possible
+REST API; uploads from two scanners are merged in the gradebook. This report explains how the app
+is used and how it limits fraudulent check-ins, describes its implementation, discusses its
+limitations, compares it with the state of the art in attendance systems, and outlines possible
 improvements.
 \end{abstract}
 
@@ -70,214 +70,6 @@ a CSV file.
 The app is built for large classes where speed matters. It scans continuously (no
 button press per student), plays a beep for each accepted student, and shows the most
 recent scans on screen.
-
-%--------------------------------------------------------------------
-\section{State of the Art and Related Work}\label{sec:related}
-Many approaches exist for taking attendance in large classes without spending lecture time
-on calling names. This section reviews the main ones, explains what each one actually
-verifies and where it can be defeated, and then shows how ScanLedger differs. The capabilities
-of named products differ between institutions and versions, so the descriptions below
-describe the typical way each approach is used, based on vendor and university documentation
-listed in the references; they are not tests of a particular product.
-
-The central question for every method is the same: \emph{what is being proved?} Most
-methods prove that \emph{a device or an account} responded at the right time or place. The
-goal of attendance is to prove that \emph{the student, a person} was in the room.
-
-\subsection{Attendance and polling tools in the learning management system}
-\paragraph{Attendance tool in Canvas.}
-Canvas offers an attendance (roll call) tool in which the instructor marks each student
-as present, absent or late, usually from a list or a seating chart. It works well for small
-classes \cite{rollcall}. In a large class it is very time-consuming: every student has to be found and marked
-one by one, which takes a large share of the class period and makes it easy to make mistakes.
-It also needs the instructor to recognise every student by name or by face.
-
-\paragraph{UT Instapoll and similar student response systems.}
-UT Instapoll \cite{instapoll} is a free ``student response system'' provided by the
-University of Texas at Austin for students and faculty. Teachers install it in their Canvas
-course from the UT Canvas App Store and use it to give in-class polls, grade them, and take
-attendance. Tools of this kind, like the UT Austin mobile app when it is used for
-attendance, let students register their own presence from their phone or laptop, for example by
-answering a question or entering a code during class. They are fast and scale to large classes,
-but the check-in happens on the \emph{student's own device}. A student who is not in the
-classroom can make themselves present, for example by answering from outside the room or from
-home, or by using a code or answer passed on by a friend in class. They record that someone
-with the student's account responded, not that the student was physically present.
-
-\paragraph{Paper sign-in sheets and manual roll call.}
-Passing around a sheet or calling names is simple and needs no technology, but in
-a large class it is slow, signatures can be forged for absent friends, and the paper
-list still has to be typed into the learning management system.
-
-\subsection{Rotating screen codes}
-A frequently recommended defence is to project a code that changes every few seconds, either a
-rotating QR code or a short PIN, on the classroom screen. Students enter or scan it on their
-phones. Poll Everywhere, for example, documents rotating attendance codes that stay valid for
-about 20 seconds and cannot be reused after they rotate out \cite{pe-rotating}. Other
-classroom-engagement tools such as Top Hat use a short code shown by the instructor for each
-attendance session, optionally combined with a location check \cite{tophat}. The same idea can
-be built by hand with tools already available: a one-question quiz in Canvas Quizzes
-\cite{canvasquiz} or a Google Form \cite{gforms} that is open for only a few minutes, with a
-different 4-digit number shown on successive slides, flagging late or expired answers.
-
-\emph{Strengths.} Students outside the room cannot see the projector, and a photograph of the
-screen becomes useless after a few seconds. Setup effort is low, and the check-in needs no
-instructor time per student.
-
-\emph{Weaknesses.} The code is only secret from people who cannot \emph{see the screen}. A
-cooperating student inside the room can still read the current code and message it to a friend
-outside within the validity window; a 4-digit PIN takes only seconds to send. Students check
-in with their own phone, so a student who stays in the room only long enough to check in,
-or who hands their phone to a friend inside, is counted. The method proves that \emph{a
-device} entered a valid code during a short window, not that the account owner is in the
-room. It also needs every student to have a charged phone, an app or a web connection, and a
-working network in the lecture hall; students without them need a manual backup.
-
-\subsection{Geofencing and Bluetooth proximity}
-Mobile check-in tools may verify location, either by GPS geofencing, which draws a virtual
-perimeter around the room or building, or by Bluetooth or device-to-device proximity, which
-checks that the student's phone is near beacons or the instructor's device. Examples are the
-GPS and radius-based attendance of iClicker \cite{iclicker-gps}, and its Bluetooth proximity
-option \cite{iclicker-bt}; Top Hat's secure attendance with geolocation and proximity
-\cite{tophat}; Poll Everywhere's location-based attendance \cite{pe-location}; the
-app-based check-in methods of Qwickly Attendance, an attendance tool that integrates with
-Canvas \cite{qwickly}; and check-in apps that use Bluetooth beacons in classrooms
-\cite{unc-checkin}. This requires no code on the slides and does not interrupt the lecture.
-
-\emph{Strengths.} Check-in is automatic and needs no instructor action during class.
-
-\emph{Weaknesses.} GPS can be inaccurate indoors, particularly in dense or concrete buildings,
-so the perimeter must be loose, which may let students standing just outside the room in; the
-vendors themselves recommend larger radii in dense buildings and a manual check-in fallback
-\cite{pe-location}. Location can also be spoofed on a phone. Proximity proves the \emph{phone}
-is near, not its owner: a university guide to Qwickly warns that with proximity-only check-in a
-student could be close to the classroom but not in it \cite{qwickly}, and a phone can be left in
-the room with a friend. These tools also require
-students to install an app, to grant location or Bluetooth permissions, which raises privacy
-concerns about tracking students, and usually need an institutional licence and set-up.
-
-\subsection{Exit tickets and mid-class micro-assessments}
-Exit tickets are short prompts that give the instructor a quick view of student understanding
-at the end of class \cite{exitticket}. Used for attendance, instead of checking in at the start, the instructor shows a short question on a slide during
-the middle or at the end of the lecture, without posting the slide beforehand, and students
-answer through a quiz, a form or a polling tool before leaving. This prevents students from
-checking in and leaving immediately, and doubles as a comprehension check.
-
-\emph{Strengths.} It verifies that the student stayed and engaged, which pure check-in
-methods do not.
-
-\emph{Weaknesses.} It is an assessment, not an identity check: a student who sees the
-question remotely, or who is told the answer by a friend in the room, is still counted. It
-costs lecture time, requires a new question every class, and the answer is again submitted from
-the student's own device.
-
-\subsection{Research prototypes}
-Academic work on attendance systems mostly combines the same ingredients. AttendEase
-\cite{attendease} combines QR codes with geofencing and is framed around fraud resistance;
-other systems pair GPS with facial authentication and include detection of fake (mock) locations
-\cite{gps-face}. These prototypes improve the checks but keep the check-in on the student's own
-phone: location can still be faked or relayed, and face verification runs on a device the
-student controls.
-
-\subsection{Evidence on how well these systems resist deliberate cheating}
-\label{sec:evidence}
-A natural question is how well the methods above actually resist students who try to cheat.
-A web search of university, vendor, news and academic sources, not a systematic literature
-review, found \emph{no controlled, independent study that measures the resistance of
-rotating codes, geofencing, Bluetooth proximity or polling-based attendance to deliberate
-student circumvention in large lectures}, such as how often remote or proxy check-ins succeed.
-What exists is weaker evidence:
-\begin{itemize}
-  \item \textbf{Anecdotal cases.} Student newspapers report that a lecturer at Dartmouth
-        suspected students of sending their clickers with friends to earn attendance points
-        in 2014, and that an earlier incident was alleged at the University of Nebraska--Lincoln
-        \cite{dartmouth}. A Stanford report found only one potential clicker case in five years
-        and it was an accident \cite{stanforddaily}, which shows how little systematic data exists.
-  \item \textbf{Vendor statements, not data.} Poll Everywhere states that no classroom
-        technology can guarantee that very determined students will not find a way around its
-        anti-cheating features \cite{pe-anticheat}; its geolocation material does not report
-        measured fraud rates.
-  \item \textbf{Concerns, not measurements.} Reports on GPS-based attendance apps raise the
-        possibility of location spoofing and note that phone GPS is not always accurate
-        \cite{ihe-gps}.
-  \item \textbf{Design papers.} Academic work on fraud in attendance systems, such as a study
-        of fraud mitigation in attendance monitoring \cite{uea-fraud} and the prototypes in
-        the previous subsection, identifies weaknesses (shared or forwarded codes, spoofed
-        locations, proxy attendance) and proposes layered defences, but reports the effectiveness
-        of its own prototype rather than an independent test against determined cheaters.
-\end{itemize}
-The statements in this report that the other methods ``can be defeated'' are therefore
-based on how the methods are designed and on these reports, not on measured success rates. The
-same applies to ScanLedger: its protection rests on the instructor watching the person at the
-line, and it has not yet been evaluated in a controlled field study (Section~\ref{sec:limits}).
-
-\subsection{Practical recommendations used in large lectures}
-Guidance for large lectures adds three practices. \emph{Vary when attendance is taken}
-(beginning, middle or end) so students cannot predict the window; \emph{spot-check with a
-headcount}, comparing the number of check-ins with the number of people in the room; and
-\emph{keep a manual backup} such as a sign-in sheet for students whose phones fail. These are
-good practices for any method. ScanLedger fits them naturally: its running counter makes the
-headcount comparison immediate (the number on the screen against the people in the room), the
-instructor can scan at any point of the class, and because the student's code is printed on
-a card, a dead phone or missing Wi-Fi does not block a student from checking in.
-
-\subsection{Comparison}
-\begin{table}[h]
-\centering
-\footnotesize
-\begin{tabular}{@{}p{0.17\linewidth}p{0.17\linewidth}p{0.17\linewidth}p{0.27\linewidth}p{0.14\linewidth}@{}}
-\toprule
-\textbf{Approach} & \textbf{What it proves} & \textbf{Student device and network needed} & \textbf{Main weakness} & \textbf{Fast for large classes}\\
-\midrule
-Canvas attendance tool & Instructor's judgement & No & Instructor must find and mark every student & No\\
-Student-device polls and apps & An account responded & Yes & Can be done remotely or relayed & Yes\\
-Rotating QR or PIN on screen & A device saw the screen within seconds & Yes & Code can be relayed within the window by someone in the room & Yes\\
-Geofencing or Bluetooth & A phone is near & Yes, plus permissions & GPS is unreliable indoors; the phone can be left with a friend & Yes\\
-Exit ticket & A device answered a question & Yes & Answer can be relayed; costs lecture time & Yes\\
-Paper sign-in or roll call & A signature or reply & No & Forgeable; slow; typed in by hand & No\\
-\textbf{ScanLedger} & \textbf{A person showed their code to a supervisor} & \textbf{No (printed card)} & \textbf{Needs instructor or TA time at the line; a card can be shown by the wrong person if not watched} & \textbf{Yes}\\
-\bottomrule
-\end{tabular}
-\caption{Comparison of attendance approaches.}
-\end{table}
-
-\subsection{Why ScanLedger is a better choice}
-\begin{itemize}
-  \item \textbf{It verifies the person, not a device.} All methods above accept a
-        response from a student's phone or account, and each can be defeated by relaying a
-        code, an answer or a phone. In ScanLedger the credential is shown to a supervisor
-        who sees the person, and the student's name appears on the instructor's screen at the
-        same moment (Section~\ref{sec:preventing}). Presence is checked by observation, which
-        a message cannot fake from outside the room.
-  \item \textbf{The check cannot be done remotely at all.} There is no student-side submission,
-        so there is no link, code or answer to forward. Rotating codes and exit tickets reduce
-        the time window for sharing; ScanLedger removes the channel.
-  \item \textbf{No student device, app, network or permissions.} The code is a printed card.
-        Students need no phone, battery or Wi-Fi, there is no location tracking and so no
-        privacy concern, and no student accounts or app installs are required.
-  \item \textbf{It scales without losing the check.} A scan takes about a second, the line
-        can be split between two scanners (Section~\ref{sec:parallel}), and the result goes
-        directly to the Canvas assignment or a CSV file, with duplicates removed and no manual
-        typing. Canvas roll call does not scale, and student-device tools scale but lose the
-        presence guarantee.
-  \item \textbf{Low cost and simple set-up.} It needs one phone and a printed card per student,
-        generated once from the Canvas roster (Section~\ref{sec:generate}), with no licences,
-        beacons or room installation.
-  \item \textbf{It supports the recommended practices.} The live counter allows an immediate
-        headcount check, attendance can be taken at any moment of class, and no separate
-        manual backup is needed for dead phones.
-\end{itemize}
-
-\paragraph{Honest trade-offs.}
-ScanLedger is not free of weaknesses. It uses instructor or TA time at the line, which is
-small per student but not zero, whereas rotating codes cost no per-student time. A static
-card can be shown by the wrong person (a classmate holding a friend's card) if the instructor
-is not watching, and this risk is higher with two parallel lines (Section~\ref{sec:limits}).
-The methods are also complementary rather than exclusive: a rotating or signed code printed
-per class day (Section~\ref{sec:future}), or a mid-class exit ticket for engagement, could be
-combined with in-person scanning. In summary, ScanLedger is the better choice when the priority
-is a trustworthy proof of \emph{who} was physically present in a \emph{large} class, without
-requiring student devices.
 
 %--------------------------------------------------------------------
 \section{How to Use It for Class Attendance}
@@ -685,6 +477,318 @@ Absent students & Not in file & Not touched (no grade)\\
 \end{itemize}
 
 %--------------------------------------------------------------------
+\section{State of the Art and Related Work}\label{sec:related}
+Many approaches exist for taking attendance in large classes without spending lecture time
+on calling names. This section reviews the main ones, explains what each one actually
+verifies and where it can be defeated, and then shows how ScanLedger differs. The capabilities
+of named products differ between institutions and versions, so the descriptions below
+describe the typical way each approach is used, based on vendor and university documentation
+listed in the references; they are not tests of a particular product.
+
+The central question for every method is the same: \emph{what is being proved?} Most
+methods prove that \emph{a device or an account} responded at the right time or place. The
+goal of attendance is to prove that \emph{the student, a person} was in the room.
+
+\subsection{Attendance and polling tools in the learning management system}
+\paragraph{Attendance tool in Canvas.}
+Canvas offers an attendance (roll call) tool in which the instructor marks each student
+as present, absent or late, usually from a list or a seating chart. It works well for small
+classes \cite{rollcall}. In a large class it is very time-consuming: every student has to be found and marked
+one by one, which takes a large share of the class period and makes it easy to make mistakes.
+It also needs the instructor to recognise every student by name or by face.
+
+\paragraph{UT Instapoll and similar student response systems.}
+UT Instapoll \cite{instapoll} is a free ``student response system'' provided by the
+University of Texas at Austin for students and faculty. Teachers install it in their Canvas
+course from the UT Canvas App Store and use it to give in-class polls, grade them, and take
+attendance. Tools of this kind, like the UT Austin mobile app when it is used for
+attendance, let students register their own presence from their phone or laptop, for example by
+answering a question or entering a code during class. They are fast and scale to large classes,
+but the check-in happens on the \emph{student's own device}. A student who is not in the
+classroom can make themselves present, for example by answering from outside the room or from
+home, or by using a code or answer passed on by a friend in class. They record that someone
+with the student's account responded, not that the student was physically present.
+
+\paragraph{Paper sign-in sheets and manual roll call.}
+Passing around a sheet or calling names is simple and needs no technology, but in
+a large class it is slow, signatures can be forged for absent friends, and the paper
+list still has to be typed into the learning management system.
+
+\subsection{Rotating screen codes}
+A frequently recommended defence is to project a code that changes every few seconds, either a
+rotating QR code or a short PIN, on the classroom screen. Students enter or scan it on their
+phones. Poll Everywhere, for example, documents rotating attendance codes that stay valid for
+about 20 seconds and cannot be reused after they rotate out \cite{pe-rotating}. Other
+classroom-engagement tools such as Top Hat use a short code shown by the instructor for each
+attendance session, optionally combined with a location check \cite{tophat}. The same idea can
+be built by hand with tools already available: a one-question quiz in Canvas Quizzes
+\cite{canvasquiz} or a Google Form \cite{gforms} that is open for only a few minutes, with a
+different 4-digit number shown on successive slides, flagging late or expired answers.
+
+\emph{Strengths.} Students outside the room cannot see the projector, and a photograph of the
+screen becomes useless after a few seconds. Setup effort is low, and the check-in needs no
+instructor time per student.
+
+\emph{Weaknesses.} The code is only secret from people who cannot \emph{see the screen}. A
+cooperating student inside the room can still read the current code and message it to a friend
+outside within the validity window; a 4-digit PIN takes only seconds to send. Students check
+in with their own phone, so a student who stays in the room only long enough to check in,
+or who hands their phone to a friend inside, is counted. The method proves that \emph{a
+device} entered a valid code during a short window, not that the account owner is in the
+room. It also needs every student to have a charged phone, an app or a web connection, and a
+working network in the lecture hall; students without them need a manual backup.
+
+\subsection{Geofencing and Bluetooth proximity}
+Mobile check-in tools may verify location, either by GPS geofencing, which draws a virtual
+perimeter around the room or building, or by Bluetooth or device-to-device proximity, which
+checks that the student's phone is near beacons or the instructor's device. Examples are the
+GPS and radius-based attendance of iClicker \cite{iclicker-gps}, and its Bluetooth proximity
+option \cite{iclicker-bt}; Top Hat's secure attendance with geolocation and proximity
+\cite{tophat}; Poll Everywhere's location-based attendance \cite{pe-location}; the
+app-based check-in methods of Qwickly Attendance, an attendance tool that integrates with
+Canvas \cite{qwickly}; and check-in apps that use Bluetooth beacons in classrooms
+\cite{unc-checkin}. This requires no code on the slides and does not interrupt the lecture.
+
+\emph{Strengths.} Check-in is automatic and needs no instructor action during class.
+
+\emph{Weaknesses.} GPS can be inaccurate indoors, particularly in dense or concrete buildings,
+so the perimeter must be loose, which may let students standing just outside the room in; the
+vendors themselves recommend larger radii in dense buildings and a manual check-in fallback
+\cite{pe-location}. Location can also be spoofed on a phone. Proximity proves the \emph{phone}
+is near, not its owner: a university guide to Qwickly warns that with proximity-only check-in a
+student could be close to the classroom but not in it \cite{qwickly}, and a phone can be left in
+the room with a friend. These tools also require
+students to install an app, to grant location or Bluetooth permissions, which raises privacy
+concerns about tracking students, and usually need an institutional licence and set-up.
+
+\subsection{Exit tickets and mid-class micro-assessments}
+Exit tickets are short prompts that give the instructor a quick view of student understanding
+at the end of class \cite{exitticket}. Used for attendance, instead of checking in at the start, the instructor shows a short question on a slide during
+the middle or at the end of the lecture, without posting the slide beforehand, and students
+answer through a quiz, a form or a polling tool before leaving. This prevents students from
+checking in and leaving immediately, and doubles as a comprehension check.
+
+\emph{Strengths.} It verifies that the student stayed and engaged, which pure check-in
+methods do not.
+
+\emph{Weaknesses.} It is an assessment, not an identity check: a student who sees the
+question remotely, or who is told the answer by a friend in the room, is still counted. It
+costs lecture time, requires a new question every class, and the answer is again submitted from
+the student's own device.
+
+\subsection{Research prototypes}
+Academic work on attendance systems mostly combines the same ingredients. AttendEase
+\cite{attendease} combines time-limited QR codes with geofencing and device binding and is
+framed around fraud resistance (described in detail in Section~\ref{sec:attendease});
+other systems pair GPS with facial authentication and include detection of fake (mock) locations
+\cite{gps-face}. These prototypes improve the checks but keep the check-in on the student's own
+phone: location can still be faked or relayed, and face verification runs on a device the
+student controls.
+
+\subsection{A closer look at AttendEase}\label{sec:attendease}
+AttendEase \cite{attendease}, by Gaftandzhieva and Lyavova (University of Plovdiv, IJACSA 2026), is
+the closest published system to the problem addressed here, because it is aimed explicitly at
+fraud-resistant attendance in higher education. It is therefore worth describing in more detail.
+
+\paragraph{What it does.}
+AttendEase is a cross-platform mobile app (Flutter, for Android and iOS) with a Firebase cloud
+back end, used in a bring-your-own-device (BYOD) setting. The teacher logs in, selects a class
+and starts a session; the app shows a QR code on the teacher's screen or a classroom display.
+Every student logs in with an account and scans the code with their own phone. Before
+accepting a check-in the system applies four checks:
+\begin{enumerate}
+  \item \textbf{Time-limited dynamic QR token:} the code contains a random token (UUIDv4)
+        that is a key to a session record, not readable data, and is valid only for a limited
+        window. Late check-ins are labelled (late after 30 minutes).
+  \item \textbf{Duplicate check:} a student can be registered only once per session.
+  \item \textbf{Device binding:} the student's account is tied to the phone's identifier
+        (Android ID or iOS vendor ID) on first use. A check-in from a different device is not
+        blocked but marked ``pending approval'' and shown to the teacher.
+  \item \textbf{Geofencing:} the student's GPS position must be within a set radius (50 m
+        in the paper) of the classroom, computed with the Haversine formula. Location is used
+        only at the moment of scanning and is not stored in the cloud (a GDPR consideration).
+\end{enumerate}
+The teacher sees check-ins in real time (present, late, pending, absent), can override
+statuses manually, and gets an analytics module with charts and CSV/PDF export for teachers and
+a personal history for students. Teachers can also generate sessions up to seven days ahead, so
+codes can be pre-printed or embedded in slides.
+
+\paragraph{Reported results.}
+The system was tested at Plovdiv University with one teacher and 48 students in five courses on
+physical Android and iOS phones. For a group of 22 students, taking attendance took on average
+25 seconds, compared with 3.5 minutes by manual roll call (about 88\% less). The authors report
+that all simulated fraud attempts (location mismatch and a student trying to register with
+another person's device) were detected, with no critical errors found.
+
+\paragraph{Strengths.}
+\begin{itemize}
+  \item Very fast for the instructor, since all students check in at the same time on their
+        own phones; no per-student instructor effort.
+  \item Several layered checks (time, duplicates, device, location), with a documented
+        approach and an honest account of the privacy design.
+  \item Works on both Android and iOS, with real-time dashboards, reports and student access
+        to their own records, and no special hardware.
+\end{itemize}
+
+\paragraph{Weaknesses and open issues} (several are acknowledged by the authors).
+\begin{itemize}
+  \item \textbf{Spoofing was not tested.} The authors state that their fraud testing covered
+        basic location mismatches and device handover, and did \emph{not} systematically test
+        advanced location spoofing such as mock-GPS tools or root-level masking, which they list
+        as future work. The claim that the system ``eliminates'' proxy check-ins is therefore
+        supported only for the simple scenarios tested.
+  \item \textbf{Small, single-site evaluation.} One teacher and 48 students at one
+        institution; the authors note that generalisability is not established, and that the
+        benefit of the device-binding layer alone was not measured.
+  \item \textbf{The check proves a phone and an account, not a person.} A student who is
+        near the room, or who spoofs location, can scan from a bound phone while absent; and the
+        code is valid for a window or the class period (and can be pre-printed in advance),
+        so it can be relayed to anyone who can use a phone near the hall.
+  \item \textbf{GPS accuracy indoors.} GPS drift in reinforced-concrete buildings can push
+        genuine students outside the 50-metre limit; the authors fall back on manual
+        registration and plan Bluetooth beacons.
+  \item \textbf{Scalability at peak load.} For lectures with 150 to 200 students scanning
+        within 10 to 15 seconds, the cloud database may be slow or reach rate limits; the authors
+        plan a local queue and message broker.
+  \item \textbf{Needs every student to have a working phone, a battery, an installed app, an
+        account, camera and location permission and (at check-in) a network connection,} plus a
+        cloud back end and account set-up at the institution.
+\end{itemize}
+
+\paragraph{Why ScanLedger takes a different and, for this problem, better approach.}
+AttendEase and ScanLedger solve different parts of the problem. AttendEase maximises
+\emph{speed} by letting all students check in at once, and then tries to \emph{infer} presence
+from the phone: its location and its identity. Each inference can be fooled, and the authors
+themselves say the main one (spoofing) is untested. ScanLedger instead \emph{observes} presence:
+the person shows a personal code to a supervisor, who sees the person and the name on screen.
+\begin{itemize}
+  \item \textbf{Strong against remote and spoofed check-ins.} There is no location to fake and no
+        student device to hand over: check-in can only happen in front of the instructor.
+  \item \textbf{No dependence on student devices or connectivity.} A printed card works with
+        a dead phone, no data plan, no GPS signal and no app install, whereas AttendEase fails
+        for any student without a working, permitted phone, and its location check can wrongly reject
+        genuine students in concrete buildings.
+  \item \textbf{Nothing to scale on the server.} ScanLedger needs no cloud back end,
+        accounts or institutional integration: the only network use is the optional upload to
+        Canvas from one phone, so large classes cannot overload a database.
+  \item \textbf{No location tracking,} so there is no privacy trade-off to defend.
+  \item \textbf{It uses the roster the course already has.} Student codes come from the Canvas
+        export, and the grades go to the Canvas gradebook, so no new student accounts
+        are needed.
+\end{itemize}
+\paragraph{Where AttendEase is better, and what this means.}
+In fairness, AttendEase has advantages that ScanLedger does not: it takes the least instructor
+time at check-in (all students at once, 25 seconds for 22 students in their test), it already
+runs on iOS as well as Android, and it offers student-facing analytics. ScanLedger scans students
+one after another, so total time grows with class size, which it mitigates with two scanners in
+parallel (its throughput has not yet been measured in a real class). The two designs are
+complementary. The choice depends on the main risk: where the priority is a trustworthy check that
+the person is physically present, even in a large class, and without relying on students' phones,
+ScanLedger is the better fit; where speed and zero instructor effort matter most and spoofing risk
+is acceptable, a system like AttendEase is attractive.
+
+\subsection{Evidence on how well these systems resist deliberate cheating}
+\label{sec:evidence}
+A natural question is how well the methods above actually resist students who try to cheat.
+A web search of university, vendor, news and academic sources, not a systematic literature
+review, found \emph{no controlled, independent study that measures the resistance of
+rotating codes, geofencing, Bluetooth proximity or polling-based attendance to deliberate
+student circumvention in large lectures}, such as how often remote or proxy check-ins succeed.
+What exists is weaker evidence:
+\begin{itemize}
+  \item \textbf{Anecdotal cases.} Student newspapers report that a lecturer at Dartmouth
+        suspected students of sending their clickers with friends to earn attendance points
+        in 2014, and that an earlier incident was alleged at the University of Nebraska--Lincoln
+        \cite{dartmouth}. A Stanford report found only one potential clicker case in five years
+        and it was an accident \cite{stanforddaily}, which shows how little systematic data exists.
+  \item \textbf{Vendor statements, not data.} Poll Everywhere states that no classroom
+        technology can guarantee that very determined students will not find a way around its
+        anti-cheating features \cite{pe-anticheat}; its geolocation material does not report
+        measured fraud rates.
+  \item \textbf{Concerns, not measurements.} Reports on GPS-based attendance apps raise the
+        possibility of location spoofing and note that phone GPS is not always accurate
+        \cite{ihe-gps}.
+  \item \textbf{Design papers.} Academic work on fraud in attendance systems, such as a study
+        of fraud mitigation in attendance monitoring \cite{uea-fraud} and the prototypes in
+        the previous subsections (even AttendEase, whose authors state that they did not
+        systematically test mock-GPS spoofing, Section~\ref{sec:attendease}), identifies weaknesses (shared or forwarded codes, spoofed
+        locations, proxy attendance) and proposes layered defences, but reports the effectiveness
+        of its own prototype rather than an independent test against determined cheaters.
+\end{itemize}
+The statements in this report that the other methods ``can be defeated'' are therefore
+based on how the methods are designed and on these reports, not on measured success rates. The
+same applies to ScanLedger: its protection rests on the instructor watching the person at the
+line, and it has not yet been evaluated in a controlled field study (Section~\ref{sec:limits}).
+
+\subsection{Practical recommendations used in large lectures}
+Guidance for large lectures adds three practices. \emph{Vary when attendance is taken}
+(beginning, middle or end) so students cannot predict the window; \emph{spot-check with a
+headcount}, comparing the number of check-ins with the number of people in the room; and
+\emph{keep a manual backup} such as a sign-in sheet for students whose phones fail. These are
+good practices for any method. ScanLedger fits them naturally: its running counter makes the
+headcount comparison immediate (the number on the screen against the people in the room), the
+instructor can scan at any point of the class, and because the student's code is printed on
+a card, a dead phone or missing Wi-Fi does not block a student from checking in.
+
+\subsection{Comparison}
+\begin{table}[h]
+\centering
+\footnotesize
+\begin{tabular}{@{}p{0.17\linewidth}p{0.17\linewidth}p{0.17\linewidth}p{0.27\linewidth}p{0.14\linewidth}@{}}
+\toprule
+\textbf{Approach} & \textbf{What it proves} & \textbf{Student device and network needed} & \textbf{Main weakness} & \textbf{Fast for large classes}\\
+\midrule
+Canvas attendance tool & Instructor's judgement & No & Instructor must find and mark every student & No\\
+Student-device polls and apps & An account responded & Yes & Can be done remotely or relayed & Yes\\
+Rotating QR or PIN on screen & A device saw the screen within seconds & Yes & Code can be relayed within the window by someone in the room & Yes\\
+Geofencing or Bluetooth & A phone is near & Yes, plus permissions & GPS is unreliable indoors; the phone can be left with a friend & Yes\\
+Exit ticket & A device answered a question & Yes & Answer can be relayed; costs lecture time & Yes\\
+Paper sign-in or roll call & A signature or reply & No & Forgeable; slow; typed in by hand & No\\
+\textbf{ScanLedger} & \textbf{A person showed their code to a supervisor} & \textbf{No (printed card)} & \textbf{Needs instructor or TA time at the line; a card can be shown by the wrong person if not watched} & \textbf{Yes}\\
+\bottomrule
+\end{tabular}
+\caption{Comparison of attendance approaches.}
+\end{table}
+
+\subsection{Why ScanLedger is a better choice}
+\begin{itemize}
+  \item \textbf{It verifies the person, not a device.} All methods above accept a
+        response from a student's phone or account, and each can be defeated by relaying a
+        code, an answer or a phone. In ScanLedger the credential is shown to a supervisor
+        who sees the person, and the student's name appears on the instructor's screen at the
+        same moment (Section~\ref{sec:preventing}). Presence is checked by observation, which
+        a message cannot fake from outside the room.
+  \item \textbf{The check cannot be done remotely at all.} There is no student-side submission,
+        so there is no link, code or answer to forward. Rotating codes and exit tickets reduce
+        the time window for sharing; ScanLedger removes the channel.
+  \item \textbf{No student device, app, network or permissions.} The code is a printed card.
+        Students need no phone, battery or Wi-Fi, there is no location tracking and so no
+        privacy concern, and no student accounts or app installs are required.
+  \item \textbf{It scales without losing the check.} A scan takes about a second, the line
+        can be split between two scanners (Section~\ref{sec:parallel}), and the result goes
+        directly to the Canvas assignment or a CSV file, with duplicates removed and no manual
+        typing. Canvas roll call does not scale, and student-device tools scale but lose the
+        presence guarantee.
+  \item \textbf{Low cost and simple set-up.} It needs one phone and a printed card per student,
+        generated once from the Canvas roster (Section~\ref{sec:generate}), with no licences,
+        beacons or room installation.
+  \item \textbf{It supports the recommended practices.} The live counter allows an immediate
+        headcount check, attendance can be taken at any moment of class, and no separate
+        manual backup is needed for dead phones.
+\end{itemize}
+
+\paragraph{Honest trade-offs.}
+ScanLedger is not free of weaknesses. It uses instructor or TA time at the line, which is
+small per student but not zero, whereas rotating codes cost no per-student time. A static
+card can be shown by the wrong person (a classmate holding a friend's card) if the instructor
+is not watching, and this risk is higher with two parallel lines (Section~\ref{sec:limits}).
+The methods are also complementary rather than exclusive: a rotating or signed code printed
+per class day (Section~\ref{sec:future}), or a mid-class exit ticket for engagement, could be
+combined with in-person scanning. In summary, ScanLedger is the better choice when the priority
+is a trustworthy proof of \emph{who} was physically present in a \emph{large} class, without
+requiring student devices.
+
+%--------------------------------------------------------------------
 \section{Possible Future Improvements}\label{sec:future}
 \begin{itemize}
   \item \textbf{iOS version for iPhone.} ScanLedger currently runs on Android only. An iOS app
@@ -745,7 +849,9 @@ using Geolocation}, \url{https://kb.wisc.edu/helpdesk/121318}; Top Hat,
 \url{https://support.google.com/docs/answer/6281888}.
 \bibitem{exitticket} Brown University Sheridan Center, \emph{Entrance and Exit Tickets},
 \url{https://sheridan.brown.edu/resources/course-design/feedback-student-learning/entrance-and-exit-tickets}.
-\bibitem{attendease} \emph{AttendEase: Fraud-Resistant Attendance Tracking}, \url{https://thesai.org/Downloads/Volume17No9/Paper_23-AttendEase_Fraud_Resistant_Attendance_Tracking.pdf}.
+\bibitem{attendease} S.~Gaftandzhieva and G.~Lyavova, \emph{AttendEase: Fraud-Resistant Attendance Tracking in
+Higher Education Using Dynamic Tokens and Geofencing}, International Journal of Advanced Computer
+Science and Applications (IJACSA), vol.~17, no.~9, 2026, \url{https://thesai.org/Downloads/Volume17No9/Paper_23-AttendEase_Fraud_Resistant_Attendance_Tracking.pdf}.
 \bibitem{gps-face} \emph{Mobile Attendance System Using GPS and Facial Authentication},
 \url{https://agris.fao.org/search/es/records/69034a81b901ffe5ca656a7b}.
 \bibitem{dartmouth} The Dartmouth, \emph{Misuse of clickers raises questions about technology} (2014),
