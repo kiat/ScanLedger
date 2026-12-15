@@ -6,7 +6,7 @@ A mobile app, currently implemented for **Android only** (an iOS version for iPh
 
 - **Continuous QR scanning** using CameraX and Google ML Kit (QR codes only).
 - **Beep** on every newly recorded scan.
-- **Scan counter**: a large number beside the status line shows how many different students have been scanned. It updates after every scan and returns to 0 after a Reset.
+- **Scan counter**: a large number beside the status line shows how many different students have been scanned in the current session. It updates after every scan and returns to 0 when the app is restarted or after a Reset. It is only the on-screen count: the saved scans, the export and the Canvas upload still include everyone in the working log.
 - **QR content and validation**: each code holds the text `Student,ID,SIS User ID`, e.g. `Alice Johnson,1234567,aj23876`. A code is accepted only if it has **exactly two commas** (three non-blank values) and the `ID` contains **digits only**. Anything else shows "Invalid QR", plays no beep and logs nothing. Student names therefore cannot contain commas.
 - **Name format**: the order of the name does not matter to Canvas, which identifies students by `ID` or `SIS User ID`, not by name. Only commas matter to the app, so use `First Last` or `Last First`, not `Last, First` (recommended: `First Last`, quickest for the instructor to recognise on screen).
 - **Making the QR codes**: the student list for a card generator such as [Exam-Seat-Cards-Generator](https://github.com/kiat/Exam-Seat-Cards-Generator) can come from a Canvas gradebook export (`Student`, `ID`, `SIS User ID`). See [docs/report.tex](docs/report.tex), section 2.1.

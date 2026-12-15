@@ -39,6 +39,8 @@ class MainActivity : AppCompatActivity() {
         BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
     )
     private val recent = ArrayDeque<String>()
+    // Students (by ID) scanned since the app was opened or last reset; drives the on-screen counter.
+    private val sessionIds = HashSet<String>()
     private var lastDuplicateToneAt = 0L
     private var duplicateSound = false
 
@@ -205,6 +207,7 @@ class MainActivity : AppCompatActivity() {
         handler.removeCallbacks(autosaveRunnable)
         if (autosaveDelayMs > 0) handler.postDelayed(autosaveRunnable, autosaveDelayMs) // autosave after the configured idle time
         status.text = "Saved: $id"
+        sessionIds.add(id.split(',')[1].trim())
         updateCount()
         recent.addFirst(line)
         if (recent.size > 50) recent.removeLast()
@@ -282,9 +285,9 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    /** Shows how many different students have been scanned (large number next to the status line). */
+    /** Shows how many different students were scanned since the app started or was last reset (large number next to the status line). */
     private fun updateCount() {
-        count.text = store.students().size.toString()
+        count.text = sessionIds.size.toString()
     }
 
     private fun showSettings(prefs: android.content.SharedPreferences) {
@@ -441,6 +444,7 @@ class MainActivity : AppCompatActivity() {
                 store.reset()
                 autosavedAt = 0
                 recent.clear()
+                sessionIds.clear()
                 updateCount()
                 log.text = ""
                 unsaved = false
